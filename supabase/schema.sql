@@ -639,7 +639,7 @@ create trigger assignments_cant_cleared before update on public.assignments
   for each row execute function public.clear_cant_make_it();
 
 -- Volunteer: the events open for sign-up that they could join (their church, upcoming, an area they
--- checked or a general event, not already on their schedule), with how many spots are taken.
+-- checked or a general event, not already on their schedule unless they said they can't make it), with how many spots are taken.
 -- Full events are listed too, so volunteers can see them and join the waitlist; sign_up_for_event refuses them.
 -- waiting is how many are on the waitlist, and my_place is this volunteer's place in line (null if not on it).
 -- An event they're waiting for stays listed even if a coordinator closes sign-up, so they can leave the waitlist.
@@ -662,7 +662,8 @@ language sql stable security definer set search_path = public as $$
    where e.church_id = c and public.church_role(c) is not null and not public.event_is_over(e.date)
      and ((e.open_signup and (e.area is null or e.area = any (v.ministries)))
           or exists (select 1 from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id))
-     and not exists (select 1 from public.assignments a where a.event_id = e.id and a.volunteer_id = v.id)
+     -- someone who said "can't make it" still sees it, so they can join the waitlist once it's full
+     and not exists (select 1 from public.assignments a where a.event_id = e.id and a.volunteer_id = v.id and a.status <> 'cant_make_it')
      -- a big event with shifts is signed up for one shift at a time
      and not exists (select 1 from public.events k where k.parent_id = e.id)
    order by e.date nulls last, coalesce(p.name, e.name), e.parent_id, e.sort, e.name
@@ -753,9 +754,16 @@ begin
   loop
     exit when ev.needed is not null and (select count(*) from public.assignments
                                           where event_id = ev.id and status <> 'cant_make_it') >= ev.needed;
-    select * into w from public.waitlist where event_id = ev.id order by created_at, id limit 1;
+    -- claim the first person in line (they may be leaving or being removed at this very moment)
+    delete from public.waitlist where id = (select id from public.waitlist where event_id = ev.id
+                                             order by created_at, id limit 1 for update skip locked)
+    returning * into w;
     exit when not found;
-    delete from public.waitlist where id = w.id;
+    -- someone no longer in the church loses their place
+    if exists (select 1 from public.volunteers v where v.id = w.volunteer_id and v.user_id is not null
+                 and public.church_role_of(v.user_id, ev.church_id) is null) then
+      continue;
+    end if;
     moved := null;
     -- they may still be on the event from before, marked "can't make it"
     update public.assignments set status = 'assigned', from_waitlist_at = now()

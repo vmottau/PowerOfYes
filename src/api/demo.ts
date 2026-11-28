@@ -161,6 +161,9 @@ export function createDemoApi(): Api {
     while (ev.needed == null || taken(ev.id) < ev.needed) {
       const w = inLine(ev.id)[0]; if (!w) break;
       s.waitlist = waitlist().filter((x) => x !== w);
+      // someone no longer in the church loses their place
+      const wv = s.volunteers.find((x) => x.id === w.volunteer_id);
+      if (wv?.user_id && !s.memberships.some((m) => m.church_id === ev.church_id && m.user_id === wv.user_id)) continue;
       const now = new Date().toISOString();
       const a = s.assignments.find((x) => x.event_id === ev.id && x.volunteer_id === w.volunteer_id);
       if (a) { setStatus(a, "assigned"); a.from_waitlist_at = now; }
@@ -292,7 +295,7 @@ export function createDemoApi(): Api {
       const place = (e: ChurchEvent) => { const i = inLine(e.id).findIndex((w) => w.volunteer_id === v.id); return i < 0 ? null : i + 1; };
       return out(mine(s.events)
         .filter((e) => !isOver(e.date) && ((e.open_signup && (!e.area || v.ministries.includes(e.area))) || place(e) !== null)
-          && !s.assignments.some((a) => a.event_id === e.id && a.volunteer_id === v.id) && !hasShifts(e.id))
+          && !s.assignments.some((a) => a.event_id === e.id && a.volunteer_id === v.id && a.status !== "cant_make_it") && !hasShifts(e.id))
         .map((e) => ({ e, p: e.parent_id ? s.events.find((x) => x.id === e.parent_id) ?? null : null }))
         .sort(({ e: x, p: px }, { e: y, p: py }) => (x.date ?? "9999").localeCompare(y.date ?? "9999") || (px ?? x).name.localeCompare((py ?? y).name)
           || (x.parent_id ?? "").localeCompare(y.parent_id ?? "") || (x.sort ?? 0) - (y.sort ?? 0) || x.name.localeCompare(y.name))

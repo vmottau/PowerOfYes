@@ -327,6 +327,24 @@ select pg_temp.expect((select my_place from open_events((select id from churches
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 insert into assignments (church_id, event_id, volunteer_id) select w.church_id, w.event_id, w.volunteer_id from waitlist w;
 select pg_temp.expect((select count(*) from waitlist) = 0, 'putting someone on the roster takes them off the waitlist');
+-- someone removed from the church while waiting doesn't get the spot
+update events set open_signup = true where name = 'Open fish fry';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) = 'waitlisted', 'Vol One waits');
+reset role;
+delete from memberships where user_id = '00000000-0000-0000-0000-0000000000b1' and church_id = (select id from churches where slug = 'st-one');
+update events set needed = 3 where name = 'Open fish fry';
+select pg_temp.expect((select count(*) from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol One at St One') = 0 and (select count(*) from waitlist) = 0,
+  'someone removed from the church loses their place instead of being put on the roster');
+insert into memberships (church_id, user_id) select id, '00000000-0000-0000-0000-0000000000b1' from churches where slug = 'st-one';
+update events set needed = 2 where name = 'Open fish fry';
+set role authenticated;
+-- someone who said "can't make it" still sees the event, so they can join its waitlist when it's full
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select cant_make_it((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry'), '');
+select pg_temp.expect((select count(*) from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry') = 1,
+  'a volunteer who can''t make it still sees the event in their open list');
 
 -- Jobs and shifts: the coordinator sets up a picnic with a raffle job in two shifts and a cleanup job
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');

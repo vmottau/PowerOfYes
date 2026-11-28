@@ -83,7 +83,11 @@ export function MyPage() {
   const items = (mine.data ?? []).slice().sort((a, b) => (a.event.date ?? "9999").localeCompare(b.event.date ?? "9999"));
   const upcoming = items.filter((x) => !isPast(x.event.date));
   const past = items.filter((x) => isPast(x.event.date)).reverse();
-  const openList = (open.data ?? []).filter((x) => !isPast(x.date));
+  // An event they said they can't make it to shows here only once it's full (to join the waitlist) or they're waiting:
+  // while there's room, "I can make it after all" under Where you're scheduled puts them back.
+  const cantIds = new Set(items.filter((x) => x.assignment.status === "cant_make_it").map((x) => x.event.id));
+  const openList = (open.data ?? []).filter((x) => !isPast(x.date)
+    && (!cantIds.has(x.id) || x.my_place != null || (x.needed != null && x.taken >= x.needed)));
   const served = items.filter((x) => x.assignment.status === "attended").length;
   // shifts of the same big event are shown together, one job at a time
   const openGroups: { parent_id: string | null; parent_name: string; parent_notes: string; date: string | null; place: string; area: string | null; items: OpenEvent[] }[] = [];
@@ -233,7 +237,7 @@ export function MyPage() {
 
       <Modal open={!!cantFor} onClose={() => setCantFor(null)} labelledBy="cant-dlg-title">
         {cantFor && <CantMakeItForm item={cantFor} onCancel={() => setCantFor(null)}
-          onDone={() => { setCantFor(null); toast("Thanks for letting us know. The coordinators have been told."); void mine.reload(); }} />}
+          onDone={() => { setCantFor(null); toast("Thanks for letting us know. The coordinators have been told."); void mine.reload(); void open.reload(); }} />}
       </Modal>
     </div>
   );

@@ -824,6 +824,46 @@ drop trigger if exists events_backfill on public.events;
 create trigger events_backfill after update on public.events
   for each row execute function public.events_waitlist();
 
+-- Coordinator roster changes. They lock the event before the assignment, the same order as
+-- cant_make_it and sign-up, so a coordinator and a volunteer acting on the same event at the same
+-- moment wait for each other instead of deadlocking (a spot that opens may move someone up).
+create or replace function public.set_attendance(assignment uuid, new_status text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid; e uuid;
+begin
+  select church_id, event_id into c, e from public.assignments where id = assignment;
+  if c is null or not public.is_staff(c) then raise exception 'Only coordinators can do that'; end if;
+  perform 1 from public.events where id = e for update;
+  update public.assignments set status = new_status where id = assignment;
+end;
+$$;
+
+create or replace function public.remove_from_roster(assignment uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid; e uuid;
+begin
+  select church_id, event_id into c, e from public.assignments where id = assignment;
+  if c is null then return; end if;
+  if not public.is_staff(c) then raise exception 'Only coordinators can do that'; end if;
+  perform 1 from public.events where id = e for update;
+  delete from public.assignments where id = assignment;
+end;
+$$;
+
+-- Deleting a volunteer takes them off every roster, so lock those events first (in a fixed order).
+create or replace function public.delete_volunteer(volunteer uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid;
+begin
+  select church_id into c from public.volunteers where id = volunteer;
+  if c is null then return; end if;
+  if not public.is_staff(c) then raise exception 'Only coordinators can do that'; end if;
+  perform 1 from public.events where id in (select event_id from public.assignments where volunteer_id = volunteer)
+    order by id for update;
+  delete from public.volunteers where id = volunteer;
+end;
+$$;
+
 -- Coordinator: copy an event to a new date, with all its jobs and shifts (say, next year's picnic).
 -- Nobody is on the copy's rosters, and sign-up starts closed so it can be checked first.
 -- Runs with the caller's own access rules, so only staff of that church can copy its events.
@@ -879,6 +919,12 @@ revoke execute on function public.join_waitlist(uuid) from public, anon;
 revoke execute on function public.leave_waitlist(uuid) from public, anon;
 grant execute on function public.join_waitlist(uuid) to authenticated;
 grant execute on function public.leave_waitlist(uuid) to authenticated;
+revoke execute on function public.set_attendance(uuid, text) from public, anon;
+revoke execute on function public.remove_from_roster(uuid) from public, anon;
+revoke execute on function public.delete_volunteer(uuid) from public, anon;
+grant execute on function public.set_attendance(uuid, text) to authenticated;
+grant execute on function public.remove_from_roster(uuid) to authenticated;
+grant execute on function public.delete_volunteer(uuid) to authenticated;
 grant execute on function public.sync_me() to authenticated;
 grant execute on function public.join_church(text) to authenticated;
 grant execute on function public.create_church(text, text, text) to authenticated;

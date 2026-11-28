@@ -197,6 +197,23 @@ select send_queued_emails(0);
 select pg_temp.expect((select status from email_outbox where kind = 'waitlist') = 'cancelled', 'a "spot opened up" email for someone no longer on the event is not sent');
 delete from events where name = 'Car wash';
 
+-- a shift of a big event: emails name the event and the job, with the shift's hours and both sets of notes
+delete from email_outbox;
+insert into events (church_id, name, date, place, notes, created_by)
+  select id, 'Church picnic', current_date + 2, 'Parish grounds', 'Park behind the school.', '00000000-0000-0000-0000-0000000000e2' from churches where slug = 'st-mail';
+insert into events (church_id, parent_id, name, time, notes, created_by)
+  select church_id, id, 'Raffle tickets', '12:00 - 3:00 pm', 'Cash box is in the office.', created_by from events where name = 'Church picnic';
+insert into assignments (church_id, event_id, volunteer_id)
+  select e.church_id, e.id, v.id from events e join volunteers v on v.church_id = e.church_id where e.name = 'Raffle tickets' and v.name = 'Ann Able';
+select queue_reminders();
+select pg_temp.expect((select subject from email_outbox where kind = 'reminder' and subject like '%Raffle%') = 'Reminder: Church picnic: Raffle tickets on ' || to_char(current_date + 2, 'FMDay, FMMonth FMDD'),
+  'a shift''s reminder names the event and the job');
+select pg_temp.expect((select body from email_outbox where kind = 'reminder' and subject like '%Raffle%')
+  like E'%Church picnic: Raffle tickets\nWhen: %, 12:00 - 3:00 pm\nWhere: Parish grounds\nNotes: Park behind the school.\nCash box is in the office.%',
+  'a shift''s reminder has its hours, the event''s place and both sets of notes');
+select pg_temp.expect((select reply_to from email_outbox where kind = 'reminder' and subject like '%Raffle%') = 'coord-e@example.org', 'replies go to the coordinator');
+delete from events where name = 'Church picnic';
+
 -- who can see the outbox
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2');

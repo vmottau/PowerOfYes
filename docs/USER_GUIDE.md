@@ -72,6 +72,9 @@ When a coordinator opens an event for sign-up, and it matches the areas on your 
 
 If all the spots are taken, click **Join the waitlist**. The event stays on your page and shows your place in line. If someone drops out, the first person in line is put on the schedule automatically and gets an email saying a spot opened up. Changed your mind? Click **Leave the waitlist**.
 
+### Big events with shifts
+Some events, like the church picnic, have several jobs (raffle tickets, BBQ booth, cleanup), and each job has time shifts (12–3, 3–6, 6–9). They show on your page as one card for the event, with each job and its shifts. Click **Sign me up** next to any shift that works for you. You can take more than one. Each shift has its own spots, so if the one you want is full you can join that shift's waitlist while signing up for another. On your schedule, a shift shows as, for example, "Church picnic: Raffle tickets", with its own **Can't make it** button.
+
 ### Reminder emails
 
 If your card has an email address, you get a reminder email before each event you're on, with the time, place and notes, and a link in case you can't make it. Replies go to the coordinator who made the event.
@@ -130,6 +133,21 @@ There are two ways to put people on an event.
 For an event that's **Open for sign-up**, volunteers who ticked its area (or everyone, for a general event) see it on their page and can click **Sign me up** until the "Volunteers needed" number is reached. On the roster, they're marked "Signed up online". A spot freed by Can't make it opens up again.
 
 Once the event is full, volunteers can join its **waitlist**, which shows under the roster in the order people joined. When a spot opens (someone presses Can't make it, you remove someone, or you raise **Volunteers needed**), the first person in line is moved onto the roster on their own, marked "Moved up from waitlist", and emailed. You don't get a follow-up to find someone, and the "can't make it" email tells you who got the spot. You can also click **Add to roster** or **Remove** next to anyone on the waitlist. If you untick **Open for sign-up**, no one moves up on their own until you tick it again.
+
+### Big events with jobs and shifts
+For an event with lots of different jobs, like the church picnic:
+
+1. Click **+ New event or project** and pick **Jobs and time shifts** at the top. Fill in the name, date, place and notes as usual, and save. (Pick **One list of volunteers** for an ordinary event.)
+2. The event opens with **Add a job** ready. Type the job (like *Raffle tickets*), then each shift's time and how many people it needs. Click **+ Add another shift** for more (12–3, 3–6, 6–9). Add notes for that job if you like, and save.
+3. Repeat **+ Add a job** for each job: building booths, bingo, BBQ booth, cleanup and so on.
+4. Click **Edit details** and tick **Open for sign-up** to let volunteers pick their own shifts. It opens every shift at once.
+
+The event's page lists each job and its shifts, with who's on each one, how many spots are filled and how many people are waiting. Click a shift to open its own roster: add people, mark attendance, and see its waitlist, exactly like an ordinary event. **Edit or add shifts** next to a job changes its name, times or spots. **Print sign-in sheet** prints every shift with a blank line for each open spot, and **Download roster** includes the job and shift for each person. Reminder emails and "can't make it" emails name the event and the job, like "Church picnic: Raffle tickets".
+
+An ordinary event can be turned into one with jobs later: open it and click **Split into jobs and shifts**.
+
+### Copying an event to a new date
+Click **Copy to a new date** on any event to reuse it, for example next year's picnic. The copy gets the same details and every job and shift, but nobody on it, and sign-up starts closed so you can check it before opening it. The name's year moves forward on its own if it has one.
 
 ### After the event: who came
 

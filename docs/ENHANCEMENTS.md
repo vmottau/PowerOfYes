@@ -53,6 +53,7 @@ Good ideas once the basics are humming.
 | 22 | **Coordinators limited to their ministries** | Large parishes may want the youth coordinator to see only youth volunteers. A per-ministry coordinator role. | Medium for big parishes | M |
 | 23 | **Activity log** | Who changed what and when (roles, deletions). Helps admins when something goes missing. | Low | M |
 | 24 | **Platform owner overview** | For you as owner: how many volunteers and events each church has, and which churches are active. | Low | S |
+| 25 | **Sign-up QR code** (done) | **Built.** Coordinators and admins click **Sign-up QR code** (on Home, or Manage → People & roles) to get a QR code for the church's sign-up link. They can print it as a poster, download it as an image for the bulletin or slides, show it full screen on a TV or projector, share it from a phone, or email it. Scanning opens the church's sign-up page, where new volunteers sign up and returning ones sign in. The code holds only the public link, so it never signs anyone in by itself. Later: a code for one event that opens straight to that event's sign-up. | High | S |
 
 ## Housekeeping (not features, but worth doing)
 - **Backups.** Supabase's free plan doesn't keep daily backups you can restore. A monthly download from **Manage → Backup** (built with #5) keeps the parish safe; a scheduled database dump would make it automatic.

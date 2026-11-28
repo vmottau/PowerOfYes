@@ -39,6 +39,7 @@ Until Supabase is connected, the site runs in **demo mode**: sample data that st
 | `supabase/tests/` | Automated checks of those rules |
 | `e2e/demo-flow.mjs` | Automated walkthrough of every role in demo mode |
 | `e2e/import-flow.mjs` | Automated check of the spreadsheet import in demo mode |
+| `e2e/qr-flow.mjs` | Automated check of the sign-up QR code in demo mode (it scans to the church link) |
 | `e2e/shifts-flow.mjs` | Automated check of big events with jobs and shifts in demo mode |
 | `.github/workflows/` | Publishes the site to GitHub Pages and runs the checks on every change |
 
@@ -145,6 +146,7 @@ psql -f supabase/tests/email_test.sql
 VITE_DEMO=1 npm run build && npx vite preview --port 4173 &
 npm run test:e2e
 node e2e/import-flow.mjs
+node e2e/qr-flow.mjs
 node e2e/hours-flow.mjs
 ```
 

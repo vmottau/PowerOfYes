@@ -48,8 +48,5 @@ jobs:
           (npx vite preview --port 4173 --strictPort &) && sleep 3
           node e2e/demo-flow.mjs http://localhost:4173/
           node e2e/import-flow.mjs http://localhost:4173/
-<<<<<<< HEAD
-          node e2e/hours-flow.mjs http://localhost:4173/
-=======
           node e2e/shifts-flow.mjs http://localhost:4173/
->>>>>>> origin/main
+          node e2e/hours-flow.mjs http://localhost:4173/

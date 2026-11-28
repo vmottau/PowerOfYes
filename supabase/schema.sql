@@ -201,6 +201,11 @@ alter table public.events add constraint events_parent_fk
   foreign key (parent_id, church_id) references public.events (id, church_id) on delete cascade;
 create index if not exists events_parent_idx on public.events (parent_id);
 
+-- Added for weekly repeating events (like the Sunday lector schedule). Events with the same series_id are
+-- one weekly series: each week is its own event with its own roster. See repeat_weekly below.
+alter table public.events add column if not exists series_id uuid;
+create index if not exists events_series_idx on public.events (series_id, date) where series_id is not null;
+
 -- ---------------------------------------------------------------------------
 -- Role helpers (security definer so the rules can read memberships without recursion)
 -- ---------------------------------------------------------------------------
@@ -985,6 +990,40 @@ grant execute on function public.sync_me() to authenticated;
 grant execute on function public.join_church(text) to authenticated;
 grant execute on function public.create_church(text, text, text) to authenticated;
 grant execute on function public.invite_to_church(uuid, text, text) to authenticated;
+
+-- Coordinator: make an event repeat every week through a date. Adds a copy of the series' latest week
+-- (same name, time, place, area, spots, notes, sign-up setting, and jobs and shifts, but nobody on them)
+-- on each following week up to and including the date, using copy_event. The first call turns the event into a series. Calling it
+-- again on any week of the series adds more weeks after the last one. Returns how many weeks were added.
+create or replace function public.repeat_weekly(event uuid, until date) returns int
+language plpgsql security invoker set search_path = public as $$
+declare ev record; sid uuid; d date; n int := 0; new_id uuid;
+begin
+  select * into ev from public.events where id = event for update;
+  if ev.id is null or not public.is_staff(ev.church_id) then raise exception 'That event could not be found'; end if;
+  if ev.parent_id is not null then raise exception 'Repeat the whole event, not one of its shifts'; end if;
+  if ev.date is null then raise exception 'Give the event a date first, so the app knows which day it repeats on'; end if;
+  sid := coalesce(ev.series_id, gen_random_uuid());
+  if ev.series_id is null then update public.events set series_id = sid where id = ev.id; end if;
+  -- one extension of a series at a time, even when started from different weeks
+  perform pg_advisory_xact_lock(hashtextextended('repeat_weekly:' || sid::text, 0));
+  -- copy the latest week, so changes made to "this and later weeks" carry on
+  select * into ev from public.events where church_id = ev.church_id and series_id = sid and parent_id is null
+   order by date desc nulls last, created_at desc limit 1;
+  if until > ev.date + 371 then raise exception 'Add up to a year of weeks at a time'; end if;
+  d := ev.date + 7;
+  while d <= until loop
+    new_id := public.copy_event(ev.id, d, ev.name);
+    -- a copy starts closed for sign-up; a new week keeps the series' setting (its shifts follow along)
+    update public.events set series_id = sid, open_signup = ev.open_signup where id = new_id;
+    n := n + 1;
+    d := d + 7;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.repeat_weekly(uuid, date) from public, anon;
+grant execute on function public.repeat_weekly(uuid, date) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Row level security

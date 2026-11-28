@@ -3,6 +3,7 @@ import { useApi, type ChurchEvent, type EventInput } from "../api";
 import { useAppState } from "../App";
 import { errText } from "../lib/hooks";
 import { Tip } from "./Tip";
+import { fmtHours, hoursFromTime } from "../lib/hours";
 
 interface Props {
   event: ChurchEvent | null;
@@ -16,8 +17,9 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted }: 
   const api = useApi();
   const { ministries } = useAppState();
   const [f, setF] = useState<EventInput>(event
-    ? { name: event.name, date: event.date, time: event.time, place: event.place, area: event.area, needed: event.needed, notes: event.notes, open_signup: !!event.open_signup }
-    : { name: "", date: null, time: "", place: "", area: defaultArea ?? null, needed: null, notes: "", open_signup: false });
+    ? { name: event.name, date: event.date, time: event.time, place: event.place, area: event.area, needed: event.needed, notes: event.notes, open_signup: !!event.open_signup, hours: event.hours ?? null }
+    : { name: "", date: null, time: "", place: "", area: defaultArea ?? null, needed: null, notes: "", open_signup: false, hours: null });
+  const [hoursText, setHoursText] = useState(f.hours != null ? fmtHours(Number(f.hours)) : "");
   const [warn, setWarn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -26,8 +28,10 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted }: 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!f.name.trim()) { setWarn("Give the event or project a name."); return; }
+    const h = hoursText.trim() ? Number(hoursText.replace(",", ".")) : null;
+    if (h !== null && !(Number.isFinite(h) && h > 0 && h <= 24)) { setWarn("Service hours should be a number from 0.25 to 24, like 3 or 2.5. Leave it empty to count from the time."); return; }
     setBusy(true);
-    try { onSaved(await api.saveEvent({ ...f, name: f.name.trim() }, event?.id)); }
+    try { onSaved(await api.saveEvent({ ...f, name: f.name.trim(), hours: h === null ? null : Math.round(h * 4) / 4 }, event?.id)); }
     catch (err) { setWarn(errText(err)); setBusy(false); }
   }
 
@@ -52,9 +56,14 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted }: 
         <div className="field"><label htmlFor="ev-place">Where</label>
           <input id="ev-place" value={f.place} onChange={(e) => set({ place: e.target.value })} placeholder="Parish hall" /></div>
       </div>
-      <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
-        <input id="ev-needed" type="number" min={0} inputMode="numeric" value={f.needed ?? ""} placeholder="Optional"
-          onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>
+      <div className="row">
+        <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
+          <input id="ev-needed" type="number" min={0} inputMode="numeric" value={f.needed ?? ""} placeholder="Optional"
+            onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>
+        <div className="field"><label htmlFor="ev-hours">Service hours <Tip>For students who need volunteer hours (Confirmation, National Honor Society, school). Everyone marked Attended earns this many hours. Leave it empty to count from the time.</Tip></label>
+          <input id="ev-hours" inputMode="decimal" value={hoursText} onChange={(e) => setHoursText(e.target.value)}
+            placeholder={hoursFromTime(f.time) != null ? `${fmtHours(hoursFromTime(f.time)!)} (from the time)` : "Optional, like 3"} /></div>
+      </div>
       <div className="field signupopt">
         <label className="inline" htmlFor="ev-open">
           <input id="ev-open" type="checkbox" checked={f.open_signup} onChange={(e) => set({ open_signup: e.target.checked })} />

@@ -470,6 +470,29 @@ delete from profiles where id = '00000000-0000-0000-0000-0000000000a3';
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000a3';
 set role authenticated;
 
+-- Service hours: staff set an event's hours (0.25 to 24); volunteers read them on their own events but can't change them
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+update events set hours = 2.5 where name = 'Pierogi batch';
+select pg_temp.expect((select hours from events where name = 'Pierogi batch') = 2.5, 'a coordinator sets an event''s service hours');
+do $$ begin
+  begin update events set hours = 25 where name = 'Pierogi batch'; raise exception 'FAIL: 25 hours accepted';
+  exception when check_violation then null; end;
+  begin update events set hours = 0 where name = 'Pierogi batch'; raise exception 'FAIL: 0 hours accepted';
+  exception when check_violation then null; end;
+end $$;
+update events set hours = null where name = 'Pierogi batch';
+select pg_temp.expect((select hours from events where name = 'Pierogi batch') is null, 'hours can be cleared to count from the time');
+update events set hours = 3 where name = 'Pierogi batch';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select pg_temp.expect((select hours from events where name = 'Pierogi batch') = 3, 'a volunteer sees the hours of an event they are on');
+do $$ begin
+  update events set hours = 10 where name = 'Pierogi batch';
+  if found then raise exception 'FAIL: volunteer changed an event''s hours'; end if;
+end $$;
+reset role;
+
 -- platform owner can delete a church; everything in it goes with it
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a0');
 delete from churches where slug = 'st-two';

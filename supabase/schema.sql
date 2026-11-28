@@ -181,6 +181,13 @@ create index if not exists waitlist_volunteer_idx on public.waitlist (volunteer_
 -- When the volunteer was moved up from the waitlist onto the roster (null if they weren't).
 alter table public.assignments add column if not exists from_waitlist_at timestamptz;
 
+-- Added for service hours (students who need volunteer hours for Confirmation, NHS or school).
+-- The hours each person marked "Attended" earns at this event, or at this shift of a big event.
+-- Left empty, the app works it out from the time ("9:00 am - noon" is 3 hours).
+alter table public.events add column if not exists hours numeric(4,2);
+alter table public.events drop constraint if exists events_hours_check;
+alter table public.events add constraint events_hours_check check (hours is null or (hours > 0 and hours <= 24));
+
 -- ---------------------------------------------------------------------------
 -- Role helpers (security definer so the rules can read memberships without recursion)
 -- ---------------------------------------------------------------------------

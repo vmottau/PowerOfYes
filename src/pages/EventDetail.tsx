@@ -10,6 +10,7 @@ import { fmtPhone, longDate, plural } from "../lib/format";
 import { historyByVolunteer } from "../lib/history";
 import { copyText, errText, useLoad, useToast } from "../lib/hooks";
 import { Tip } from "../components/Tip";
+import { eventHours, hoursText } from "../lib/hours";
 
 const ATT: { id: AttendanceStatus; label: string }[] = [
   { id: "assigned", label: "Assigned" }, { id: "attended", label: "Attended" }, { id: "missed", label: "Missed" },
@@ -64,6 +65,7 @@ export function EventDetail() {
     try { await fn(); if (msg) toast(msg); await data.reload(); } catch (e) { toast(errText(e)); }
   }
   const setStatus = (a: Assignment, s: AttendanceStatus) => a.status !== s && act(() => api.setAttendance(a.id, s));
+  const evHours = eventHours(ev);
   const when = [longDate(ev.date), ev.time].filter(Boolean).join(", ");
   const walkIns = Math.min(15, Math.max(3, (ev.needed ?? 0) - roster.length));
 
@@ -82,6 +84,7 @@ export function EventDetail() {
       <div className="meta">
         <span>{longDate(ev.date)}{ev.time ? ` · ${ev.time}` : ""}</span>
         {ev.place && <span>{ev.place}</span>}
+        {evHours.hours != null && <span title={evHours.estimated ? "Worked out from the time. Edit details to set it." : "Each volunteer marked Attended earns these hours"}>{hoursText(evHours.hours)} of service{evHours.estimated ? " (from the time)" : ""}</span>}
         {area && <span className={"tag" + (area.kind === "event" ? " event" : "")}>{area.label}</span>}
         {ev.open_signup && <span className="pill opensu" title="Volunteers can sign themselves up on their page">Open for sign-up</span>}
         <button className="linkbtn" type="button" onClick={() => setEditing(true)}>Edit details</button>

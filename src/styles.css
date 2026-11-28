@@ -458,6 +458,12 @@ dialog h2 { font-family: var(--display); font-size: 28px; text-transform: upperc
   .printsheet .tick { display: inline-block; width: 12pt; height: 12pt; border: 1.25pt solid black; border-radius: 2pt; }
   .printsheet .blankrow td { height: 20pt; }
   .printsheet footer { margin-top: 10pt; font-size: 9pt; color: #555; }
+  .printsheet tfoot { display: table-row-group; }
+  .printsheet .totalrow td { font-weight: 800; border-top: 1.5pt solid black; border-bottom: none; }
+  .printsheet .signoff { margin-top: 22pt; break-inside: avoid; }
+  .printsheet .signoff p { margin: 0 0 18pt; }
+  .printsheet .siglines { display: grid; grid-template-columns: 2fr 1fr; gap: 26pt 18pt; }
+  .printsheet .sigline { border-top: 1pt solid black; padding-top: 3pt; font-size: 9pt; text-transform: uppercase; letter-spacing: .06em; color: #333; }
 }
 .table td.nowrap { white-space: nowrap; }
 
@@ -540,3 +546,17 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .addadmin { display: flex; gap: 8px; flex-wrap: wrap; }
 .addadmin .input { flex: 1 1 200px; min-width: 0; }
 .warn.small { font-size: 13px; }
+
+/* ---------- service hours ---------- */
+.hoursfilters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.hoursfilters .field { min-width: 150px; flex: 1 1 150px; }
+.hoursfilters .field.grow { flex: 2 1 220px; }
+.hoursfilters .presets { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; }
+.table td.hrs, .table th.hrs { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table td.act { text-align: right; white-space: nowrap; }
+.table tr.open td { background: var(--accent-soft); }
+.hourlines { margin: 0; padding: 6px 0 4px; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.hourlines li { display: flex; justify-content: space-between; gap: 12px; }
+.est { color: var(--muted); font-size: 12px; }
+.hourstotal { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.hourstotal b { font-size: 28px; font-family: var(--display); }

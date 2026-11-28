@@ -58,6 +58,8 @@ Click **Edit my card**, change anything, and click **Save my card**.
 
 Under **Where you're scheduled** you'll see each upcoming event with its date, time, place and any notes from the coordinator. Past events are listed under **Past** with "You served" or another status, and the page thanks you for how many times you've served.
 
+If you need volunteer hours for Confirmation, National Honor Society or school, look under **Your service hours**. It adds up the hours from every event a coordinator marked you as attending, for this school year or all time. Click **Print my hours** and ask a coordinator to sign the page.
+
 ### If you can't make it
 
 1. Next to the event, click **Can't make it**.
@@ -136,6 +138,17 @@ Once the event is full, volunteers can join its **waitlist**, which shows under 
 Open the event (past events are listed under **Past · mark attendance**). For each person on the roster, click **Attended** or **Missed**, or click **Mark all attended** and fix the few who didn't come. This builds each volunteer's "served" count.
 
 On any event you can also **Print sign-in sheet**, **Download roster**, **Copy roster emails**, **Edit details**, or remove someone with the **x**. If someone pressed Can't make it, they show in red with **Put back on roster** in case plans change again.
+
+### Service hours for students
+
+Students often need volunteer hours for Confirmation, National Honor Society or school. The app adds them up from the attendance you mark, so nobody has to tally paper sign-in sheets.
+
+- **Set the hours on the event.** When you make or edit an event, fill in **Service hours** (like 3 or 2.5). Leave it empty and the app counts the length of the event's time, so "9:00 am – noon" is 3 hours. A time like "After 9:00 Mass" can't be counted, so set the hours for those. Each shift of a big event counts its own hours.
+- **Mark who came.** Only people marked **Attended** earn hours.
+- **Open Service hours** in the menu. Pick the dates (**This school year** starts August 1) or type your own, and find the student by name. The page warns you about any event people attended that has no hours yet, with a link to fix it.
+- **Print the summary.** Click **Details & print**, then **Print summary to sign**. The page lists each event, its date and hours, the total, and lines for a coordinator's signature, printed name and date. **Download spreadsheet** gives everyone's totals for the dates you picked.
+
+Students can see their own total under **Your service hours** on their page, and print the same summary to bring to a coordinator for a signature.
 
 ### Follow-ups: your to-do list
 

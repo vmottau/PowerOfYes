@@ -55,17 +55,25 @@ function seed(): Store {
     v(c1.id, "Example: Cara Demo", "cara@example.org", ["childrens-liturgy", "movie-night"]),
     v(c1.id, "Example: Dan Placeholder", "dan@example.org", ["pierogies", "craft-flea"], { phone: "555-010-0104" }),
     v(c2.id, "Example: Grace Volunteer", "gv@example.org", ["potluck"]),
+    v(c1.id, "Example: Eli Student", "eli@example.org", ["pancake"], { phone: "555-010-0105", notes: "Confirmation class: needs 20 service hours by May." }),
   ];
   const events: Row<ChurchEvent>[] = [
     { id: uid(), church_id: c1.id, name: "Example: Fall pierogi batch", date: iso(9), time: "8:00 am – noon", place: "Parish hall kitchen", area: "pierogies", needed: 6, notes: "", open_signup: false },
     { id: uid(), church_id: c1.id, name: "Example: Pancake breakfast", date: iso(-12), time: "After 9:00 Mass", place: "Parish hall", area: "pancake", needed: 4, notes: "", open_signup: false },
     { id: uid(), church_id: c1.id, name: "Example: Movie night setup", date: iso(16), time: "5:00 pm", place: "Parish lawn", area: "movie-night", needed: 3, notes: "Help set up the screen and chairs.", open_signup: true },
     { id: uid(), church_id: c2.id, name: "Example: Harvest potluck", date: iso(5), time: "6:00 pm", place: "Fellowship hall", area: "potluck", needed: 8, notes: "", open_signup: true },
+    { id: uid(), church_id: c1.id, name: "Example: Parish grounds cleanup", date: iso(-30), time: "1:00 – 4:00 pm", place: "Parish grounds", area: null, needed: 10, notes: "", open_signup: false },
+    { id: uid(), church_id: c1.id, name: "Example: Food pantry sorting", date: iso(-20), time: "9:30 am", place: "Pantry", area: null, needed: 5, notes: "", open_signup: false, hours: 2.5 },
   ];
   const assignments: Row<Assignment>[] = [
     { id: uid(), church_id: c1.id, event_id: events[0].id, volunteer_id: volunteers[0].id, status: "assigned", cant_reason: "", cant_at: null },
     { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[0].id, status: "attended", cant_reason: "", cant_at: null },
     { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[3].id, status: "missed", cant_reason: "", cant_at: null },
+    // Eli, a Confirmation student, has service hours: 3 from the cleanup's time, 2.5 set on the pantry, and the breakfast (no hours yet)
+    { id: uid(), church_id: c1.id, event_id: events[4].id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: events[5].id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: events[4].id, volunteer_id: volunteers[0].id, status: "attended", cant_reason: "", cant_at: null },
   ];
   const followups: Row<Followup>[] = [
     { id: uid(), church_id: c1.id, volunteer_id: volunteers[1].id, note: "Call about greeting at the 10:30 Mass", due: iso(-1), assigned_to: null, done: false, done_at: null, created_at: now },

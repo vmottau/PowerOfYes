@@ -59,6 +59,11 @@ export interface ChurchEvent {
   notes: string;
   /** Volunteers who checked this event's area (or anyone, if it has none) can sign themselves up until it's full. */
   open_signup: boolean;
+  /**
+   * Service hours each volunteer marked "Attended" earns here (for students who need hours).
+   * null (or missing, in older data): worked out from the time, like "9:00 am – noon" = 3.
+   */
+  hours?: number | null;
 }
 
 export type EventInput = Omit<ChurchEvent, "id">;

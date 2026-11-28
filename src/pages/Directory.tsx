@@ -7,6 +7,7 @@ import { ImportDialog } from "../components/ImportDialog";
 import { Modal } from "../components/Modal";
 import { VolunteerFields, validateVolunteer } from "../components/VolunteerFields";
 import { EventForm } from "../components/EventForm";
+import { shiftLabel } from "../lib/shifts";
 import { PrintSheet } from "../components/PrintSheet";
 import { downloadCSV, fileSlug } from "../lib/export";
 import { digits, fmtPhone, isPast, longDate, plural, todayISO } from "../lib/format";
@@ -54,7 +55,9 @@ export function Directory() {
   const baseNoStatus = vols.filter((v) => matchesText(v) && matchesArea(v));
   const filtering = !!(q || areas.size || status);
   const openFus = (id: string) => (data.data?.fus ?? []).filter((f) => f.volunteer_id === id && !f.done).length;
-  const upcoming = events.filter((e) => !isPast(e.date)).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  // a big event with shifts is assigned one shift at a time
+  const upcoming = events.filter((e) => !isPast(e.date) && !events.some((s) => s.parent_id === e.id))
+    .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || shiftLabel(a, events).localeCompare(shiftLabel(b, events)) || (a.sort ?? 0) - (b.sort ?? 0));
 
   const labelOf = (id: string) => ministries.find((m) => m.id === id)?.label ?? id;
   const interestsOf = (v: Volunteer) => ministries.filter((m) => v.ministries.includes(m.id)).map((m) => m.label).join("; ");
@@ -84,7 +87,7 @@ export function Directory() {
     try {
       const n = await api.assign(eventId, ids);
       const ev = events.find((e) => e.id === eventId);
-      toast(`Assigned ${n} to ${ev?.name ?? "the event"}${n < ids.length ? ` (${ids.length - n} already on the roster)` : ""}`);
+      toast(`Assigned ${n} to ${ev ? shiftLabel(ev, events) : "the event"}${n < ids.length ? ` (${ids.length - n} already on the roster)` : ""}`);
       setPicked(new Set()); setTarget("");
       await data.reload();
     } catch (e) { toast(errText(e)); }
@@ -206,7 +209,7 @@ export function Directory() {
               if (e.target.value === "__new") { setNewEventFor([...picked]); setTarget(""); } else setTarget(e.target.value);
             }}>
               <option value="">{upcoming.length ? "Choose an event or project…" : "No upcoming events yet"}</option>
-              {upcoming.map((e) => <option key={e.id} value={e.id}>{e.name}{e.date ? ` · ${longDate(e.date)}` : ""}</option>)}
+              {upcoming.map((e) => <option key={e.id} value={e.id}>{shiftLabel(e, events)}{e.date ? ` · ${longDate(e.date)}` : ""}</option>)}
               <option value="__new">+ Create a new event…</option>
             </select>
             <button className="btn primary" type="button" disabled={!target} onClick={() => void assignPicked(target, [...picked])}>Assign</button>
@@ -252,6 +255,7 @@ export function Directory() {
         {newEventFor && (
           <EventForm
             event={null}
+            simpleOnly
             defaultArea={areas.size === 1 ? [...areas][0] : null}
             onCancel={() => setNewEventFor(null)}
             onSaved={async (ev) => {

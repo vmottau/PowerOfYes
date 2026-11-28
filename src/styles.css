@@ -540,3 +540,41 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .addadmin { display: flex; gap: 8px; flex-wrap: wrap; }
 .addadmin .input { flex: 1 1 200px; min-width: 0; }
 .warn.small { font-size: 13px; }
+
+/* ---------- jobs and shifts ---------- */
+.evkind { display: grid; gap: 8px; }
+.evkind .inline { align-items: flex-start; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--fg); font-weight: 400; }
+.evkind .inline input { margin-top: 3px; flex: none; }
+.evkind .inline b { display: block; }
+.evkind .inline small { display: block; color: var(--muted); font-size: 14px; }
+.shiftrows { display: grid; gap: 10px; }
+.shiftrows legend .muted { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
+.shiftrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.shiftrows > .btn { justify-self: start; }
+@media (max-width: 560px) { .shiftrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } }
+.eyebrow { margin: 6px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.title .shifttime { color: var(--muted); font-weight: 600; }
+.pill.jobs { background: var(--accent-soft); color: var(--accent); display: inline-block; margin: 4px 6px 0 0; }
+.jobs { display: grid; gap: 12px; margin-top: 12px; }
+.job { padding: 12px 14px; display: grid; gap: 6px; }
+.job p { margin: 0; }
+.jobhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.jobhead h3 { margin: 0; font-size: 18px; }
+.shiftline { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
+.shiftline:hover { border-color: var(--primary); background: var(--primary-soft); }
+.shiftline .stime { font-weight: 700; font-variant-numeric: tabular-nums; }
+.shiftline .snames { font-size: 14px; overflow-wrap: anywhere; }
+.shiftline .scount { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.shiftline .scount .cantflag { display: inline; }
+.shiftline.full .scount b { color: var(--good); }
+@media (max-width: 560px) { .shiftline { grid-template-columns: minmax(0, 1fr) auto; } .shiftline .snames { grid-column: 1 / -1; grid-row: 2; } }
+.bigopen { padding: 12px 14px; display: grid; gap: 10px; border-color: color-mix(in oklab, var(--good) 35%, var(--line)); }
+.bighead { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: start; }
+.bighead h3 { margin: 0; font-size: 18px; }
+.bighead p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.openjob { display: grid; gap: 6px; }
+.openjob h4 { margin: 4px 0 0; font-size: 16px; }
+.openjob > p { margin: 0; }
+.ev.static.myev.shiftopt { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; box-shadow: none; }
+.ev.shiftopt h3 { font-size: 16px; }
+@media (max-width: 560px) { .bighead { grid-template-columns: 56px minmax(0, 1fr); } .ev.static.myev.shiftopt { grid-template-columns: minmax(0, 1fr); } .ev.static.myev.shiftopt .myev-act { grid-column: 1; } }

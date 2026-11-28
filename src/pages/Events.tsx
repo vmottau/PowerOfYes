@@ -6,6 +6,7 @@ import { Modal } from "../components/Modal";
 import { EventForm } from "../components/EventForm";
 import { dateParts, isPast } from "../lib/format";
 import { useLoad, useToast } from "../lib/hooks";
+import { jobsOf, shiftsOf } from "../lib/shifts";
 
 export function Events() {
   const api = useApi();
@@ -17,7 +18,9 @@ export function Events() {
   }, [api]);
   const [creating, setCreating] = useState(false);
 
-  const events = data.data?.events ?? [];
+  const all = data.data?.events ?? [];
+  // shifts are listed on their big event's page
+  const events = all.filter((e) => !e.parent_id);
   const byDate = (a: ChurchEvent, b: ChurchEvent) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.name.localeCompare(b.name);
   const up = events.filter((e) => !isPast(e.date)).sort(byDate);
   const past = events.filter((e) => isPast(e.date)).sort((a, b) => byDate(b, a));
@@ -37,25 +40,28 @@ export function Events() {
         </div>
       ) : (
         <>
-          <div className="list">{up.length ? up.map((e) => <EventRow key={e.id} ev={e} asg={data.data!.asg} />) : <p className="muted">Nothing scheduled. Past events are below.</p>}</div>
+          <div className="list">{up.length ? up.map((e) => <EventRow key={e.id} ev={e} asg={data.data!.asg} shifts={shiftsOf(all, e.id)} />) : <p className="muted">Nothing scheduled. Past events are below.</p>}</div>
           {past.length > 0 && (
             <div className="sect">
               <h2 className="subhead">Past · mark attendance</h2>
-              <div className="list">{past.map((e) => <EventRow key={e.id} ev={e} asg={data.data!.asg} />)}</div>
+              <div className="list">{past.map((e) => <EventRow key={e.id} ev={e} asg={data.data!.asg} shifts={shiftsOf(all, e.id)} />)}</div>
             </div>
           )}
         </>
       )}
       <Modal open={creating} onClose={() => setCreating(false)} labelledBy="ev-dlg-title">
-        {creating && <EventForm event={null} onCancel={() => setCreating(false)} onSaved={(ev) => { setCreating(false); toast(`Created ${ev.name}`); nav(`/events/${ev.id}`); }} />}
+        {creating && <EventForm event={null} onCancel={() => setCreating(false)} onSaved={(ev, withJobs) => { setCreating(false); toast(`Created ${ev.name}`); nav(`/events/${ev.id}${withJobs ? "?jobs=add" : ""}`); }} />}
       </Modal>
     </div>
   );
 }
 
-function EventRow({ ev, asg }: { ev: ChurchEvent; asg: Assignment[] }) {
+function EventRow({ ev, asg, shifts }: { ev: ChurchEvent; asg: Assignment[]; shifts: ChurchEvent[] }) {
   const { ministries } = useAppState();
-  const all = asg.filter((a) => a.event_id === ev.id);
+  // a big event counts the people on all its shifts
+  const ids = new Set(shifts.length ? shifts.map((s) => s.id) : [ev.id]);
+  const needed = shifts.length ? shifts.reduce((n, s) => n + (s.needed ?? 0), 0) || null : ev.needed;
+  const all = asg.filter((a) => ids.has(a.event_id));
   const rs = all.filter((a) => a.status !== "cant_make_it");
   const cant = all.length - rs.length;
   const att = rs.filter((a) => a.status === "attended").length;
@@ -68,10 +74,11 @@ function EventRow({ ev, asg }: { ev: ChurchEvent; asg: Assignment[] }) {
       <div className="minw0">
         <h3>{ev.name}</h3>
         <p>{[ev.time, ev.place, area?.label].filter(Boolean).join(" · ") || " "}</p>
+        {shifts.length > 0 && <span className="pill jobs">{jobsOf(shifts).length} {jobsOf(shifts).length === 1 ? "job" : "jobs"} · {shifts.length} {shifts.length === 1 ? "shift" : "shifts"}</span>}
         {ev.open_signup && !past && <span className="pill opensu">Open for sign-up</span>}
       </div>
       <div className="counts">
-        {past ? <><b>{att}/{rs.length}</b> attended</> : <><b>{ev.needed ? `${rs.length}/${ev.needed}` : rs.length}</b> assigned{cant > 0 && <span className="cantflag">{cant} can't make it</span>}</>}
+        {past ? <><b>{att}/{rs.length}</b> attended</> : <><b>{needed ? `${rs.length}/${needed}` : rs.length}</b> {shifts.length ? "on shifts" : "assigned"}{cant > 0 && <span className="cantflag">{cant} can't make it</span>}</>}
       </div>
     </Link>
   );

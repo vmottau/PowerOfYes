@@ -5,6 +5,12 @@ import { VolunteerFields, validateVolunteer } from "../components/VolunteerField
 import { Modal } from "../components/Modal";
 import { dateParts, isPast, longDate, plural } from "../lib/format";
 import { errText, useLoad, useToast } from "../lib/hooks";
+import { jobsOf } from "../lib/shifts";
+
+/** "Church picnic: Raffle tickets, 12–3 pm" for a shift, the plain name otherwise. */
+const openTitle = (ev: OpenEvent) => ev.parent_id ? `${ev.parent_name ?? ""}: ${ev.name}${ev.time ? `, ${ev.time}` : ""}` : ev.name;
+/** The same for an event on the volunteer's schedule. */
+const myTitle = (x: MyAssignment) => x.parent ? `${x.parent.name}: ${x.event.name}` : x.event.name;
 
 const STATUS_TEXT = { assigned: "Scheduled", attended: "You served", missed: "Marked absent", cant_make_it: "Couldn't make it" } as const;
 
@@ -47,7 +53,7 @@ export function MyPage() {
 
   async function signUp(ev: OpenEvent) {
     setSigning(ev.id);
-    try { await api.signUpForEvent(ev.id); toast(`You're signed up for ${ev.name}. Thank you!`); }
+    try { await api.signUpForEvent(ev.id); toast(`You're signed up for ${openTitle(ev)}. Thank you!`); }
     catch (err) { toast(errText(err)); }
     finally { setSigning(null); await Promise.all([mine.reload(), open.reload()]); }
   }
@@ -56,15 +62,15 @@ export function MyPage() {
     setSigning(ev.id);
     try {
       const r = await api.joinWaitlist(ev.id);
-      toast(r === "signed_up" ? `A spot just opened, so you're signed up for ${ev.name}. Thank you!`
-        : `You're on the waitlist for ${ev.name}. If a spot opens, we'll put you on the schedule and email you.`);
+      toast(r === "signed_up" ? `A spot just opened, so you're signed up for ${openTitle(ev)}. Thank you!`
+        : `You're on the waitlist for ${openTitle(ev)}. If a spot opens, we'll put you on the schedule and email you.`);
     } catch (err) { toast(errText(err)); }
     finally { setSigning(null); await Promise.all([mine.reload(), open.reload()]); }
   }
 
   async function leaveWaitlist(ev: OpenEvent) {
     setSigning(ev.id);
-    try { await api.leaveWaitlist(ev.id); toast(`You're off the waitlist for ${ev.name}`); }
+    try { await api.leaveWaitlist(ev.id); toast(`You're off the waitlist for ${openTitle(ev)}`); }
     catch (err) { toast(errText(err)); }
     finally { setSigning(null); await open.reload(); }
   }
@@ -83,6 +89,46 @@ export function MyPage() {
   const openList = (open.data ?? []).filter((x) => !isPast(x.date)
     && (!cantIds.has(x.id) || x.my_place != null || (x.needed != null && x.taken >= x.needed)));
   const served = items.filter((x) => x.assignment.status === "attended").length;
+  // shifts of the same big event are shown together, one job at a time
+  const openGroups: { parent_id: string | null; parent_name: string; parent_notes: string; date: string | null; place: string; area: string | null; items: OpenEvent[] }[] = [];
+  for (const ev of openList) {
+    const g = ev.parent_id ? openGroups.find((x) => x.parent_id === ev.parent_id) : undefined;
+    if (g) g.items.push(ev);
+    else openGroups.push({ parent_id: ev.parent_id ?? null, parent_name: ev.parent_name ?? "", parent_notes: ev.parent_notes ?? "", date: ev.date, place: ev.place, area: ev.area, items: [ev] });
+  }
+  /** One event, or one shift inside a big event's card, that the volunteer can sign up for. */
+  const openCard = (ev: OpenEvent) => {
+    const d = dateParts(ev.date);
+    const left = ev.needed == null ? null : Math.max(0, ev.needed - ev.taken);
+    const waiting = ev.my_place != null;
+    const busyHere = signing === ev.id;
+    const shift = !!ev.parent_id;
+    return (
+      <div key={ev.id} className={"ev static myev openev" + (shift ? " shiftopt" : "") + (left === 0 || waiting ? " full" : "") + (waiting ? " waiting" : "")}>
+        {!shift && <div className="date"><small>{d.mon}</small><b>{d.day}</b></div>}
+        <div className="minw0">
+          <h3>{shift ? ev.time || "Shift" : ev.name}</h3>
+          {!shift && <p>{[longDate(ev.date), ev.time, ev.place, ev.area ? label(ev.area) : ""].filter(Boolean).join(" · ")}</p>}
+          {!shift && ev.notes && <p>{ev.notes}</p>}
+          {waiting ? (
+            <p className="cantnote"><span className="pill waitlist">On the waitlist</span>
+              You're {ev.my_place === 1 ? "next in line" : `number ${ev.my_place} in line`}. If a spot opens up, we'll put you on the schedule and email you.</p>
+          ) : (
+            <p className="spots">{left === null ? (ev.taken ? `${ev.taken} signed up so far` : "Be the first to sign up")
+              : left === 0 ? `All spots are taken${ev.waiting ? `. ${plural(ev.waiting, "person", "people")} on the waitlist` : ""}`
+              : `${left} of ${ev.needed} ${ev.needed === 1 ? "spot" : "spots"} left`}</p>
+          )}
+        </div>
+        <div className="myev-act">
+          {waiting
+            ? <button className="linkbtn" type="button" disabled={busyHere} aria-label={`Leave the waitlist for ${openTitle(ev)}`} onClick={() => void leaveWaitlist(ev)}>Leave the waitlist</button>
+            : left === 0
+            ? <button className="btn small" type="button" disabled={busyHere} aria-label={`Join the waitlist for ${openTitle(ev)}`} onClick={() => void joinWaitlist(ev)}>{busyHere ? "Joining…" : "Join the waitlist"}</button>
+            : <button className="btn small primary" type="button" disabled={busyHere} aria-label={`Sign me up for ${openTitle(ev)}`} onClick={() => void signUp(ev)}>{busyHere ? "Signing up…" : "Sign me up"}</button>}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="mypage">
@@ -120,37 +166,26 @@ export function MyPage() {
         <section className="sect" aria-labelledby="open-title">
           <div className="evhead"><h2 id="open-title">Open spots you can sign up for</h2><span className="muted">Picked from the areas on your card</span></div>
           <div className="list">
-            {openList.map((ev) => {
-              const d = dateParts(ev.date);
-              const left = ev.needed == null ? null : Math.max(0, ev.needed - ev.taken);
-              const waiting = ev.my_place != null;
-              const busyHere = signing === ev.id;
-              return (
-                <div key={ev.id} className={"ev static myev openev" + (left === 0 || waiting ? " full" : "") + (waiting ? " waiting" : "")}>
-                  <div className="date"><small>{d.mon}</small><b>{d.day}</b></div>
+            {openGroups.map((g) => g.parent_id ? (
+              <div key={g.parent_id} className="card bigopen">
+                <div className="bighead">
+                  <div className="date"><small>{dateParts(g.date).mon}</small><b>{dateParts(g.date).day}</b></div>
                   <div className="minw0">
-                    <h3>{ev.name}</h3>
-                    <p>{[longDate(ev.date), ev.time, ev.place, ev.area ? label(ev.area) : ""].filter(Boolean).join(" · ")}</p>
-                    {ev.notes && <p>{ev.notes}</p>}
-                    {waiting ? (
-                      <p className="cantnote"><span className="pill waitlist">On the waitlist</span>
-                        You're {ev.my_place === 1 ? "next in line" : `number ${ev.my_place} in line`}. If a spot opens up, we'll put you on the schedule and email you.</p>
-                    ) : (
-                      <p className="spots">{left === null ? (ev.taken ? `${ev.taken} signed up so far` : "Be the first to sign up")
-                        : left === 0 ? `All spots are taken${ev.waiting ? `. ${plural(ev.waiting, "person", "people")} on the waitlist` : ""}`
-                        : `${left} of ${ev.needed} ${ev.needed === 1 ? "spot" : "spots"} left`}</p>
-                    )}
-                  </div>
-                  <div className="myev-act">
-                    {waiting
-                      ? <button className="linkbtn" type="button" disabled={busyHere} onClick={() => void leaveWaitlist(ev)}>Leave the waitlist</button>
-                      : left === 0
-                      ? <button className="btn small" type="button" disabled={busyHere} onClick={() => void joinWaitlist(ev)}>{busyHere ? "Joining…" : "Join the waitlist"}</button>
-                      : <button className="btn small primary" type="button" disabled={busyHere} onClick={() => void signUp(ev)}>{busyHere ? "Signing up…" : "Sign me up"}</button>}
+                    <h3>{g.parent_name}</h3>
+                    <p>{[longDate(g.date), g.place, g.area ? label(g.area) : ""].filter(Boolean).join(" · ")}</p>
+                    {g.parent_notes && <p>{g.parent_notes}</p>}
+                    <p className="muted small">Pick any shift that works for you. You can sign up for more than one.</p>
                   </div>
                 </div>
-              );
-            })}
+                {jobsOf([...g.items].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))).map((job) => (
+                  <div className="openjob" key={job.name}>
+                    <h4>{job.name}</h4>
+                    {job.shifts[0].notes && <p className="muted small">{job.shifts[0].notes}</p>}
+                    {job.shifts.map((s) => openCard(s as OpenEvent))}
+                  </div>
+                ))}
+              </div>
+            ) : openCard(g.items[0]))}
           </div>
         </section>
       )}
@@ -160,22 +195,23 @@ export function MyPage() {
           <div className="evhead"><h2>Where you're scheduled</h2>{served > 0 && <span className="muted">You've served {served} {served === 1 ? "time" : "times"}. Thank you!</span>}</div>
           {mine.loading && !mine.data ? <p className="muted">Loading…</p> : upcoming.length ? (
             <div className="list">
-              {upcoming.map(({ assignment, event }) => {
+              {upcoming.map(({ assignment, event, parent }) => {
                 const d = dateParts(event.date);
                 const cant = assignment.status === "cant_make_it";
                 return (
                   <div key={assignment.id} className={"ev static myev" + (cant ? " cant" : "")}>
                     <div className="date"><small>{d.mon}</small><b>{d.day}</b></div>
                     <div className="minw0">
-                      <h3>{event.name}</h3>
+                      <h3>{myTitle({ assignment, event, parent })}</h3>
                       <p>{[longDate(event.date), event.time, event.place].filter(Boolean).join(" · ")}</p>
+                      {parent?.notes && <p>{parent.notes}</p>}
                       {event.notes && <p>{event.notes}</p>}
                       {cant && <p className="cantnote"><span className="pill s-cant_make_it">Can't make it</span> We let the coordinators know. Thank you for telling us ahead of time.</p>}
                       {!cant && assignment.from_waitlist_at && <p className="cantnote"><span className="pill waitlist">From the waitlist</span> A spot opened up, so you're on the schedule now.</p>}
                     </div>
                     <div className="myev-act">
-                      {assignment.status === "assigned" && <button className="btn small" type="button" onClick={() => setCantFor({ assignment, event })}>Can't make it</button>}
-                      {cant && <button className="linkbtn" type="button" onClick={() => void backIn({ assignment, event })}>I can make it after all</button>}
+                      {assignment.status === "assigned" && <button className="btn small" type="button" onClick={() => setCantFor({ assignment, event, parent })}>Can't make it</button>}
+                      {cant && <button className="linkbtn" type="button" onClick={() => void backIn({ assignment, event, parent })}>I can make it after all</button>}
                     </div>
                   </div>
                 );
@@ -188,12 +224,12 @@ export function MyPage() {
             <>
               <h2 className="subhead">Past</h2>
               <div className="list">
-                {past.map(({ assignment, event }) => (
+                {past.map((x) => { const { assignment, event } = x; return (
                   <div key={assignment.id} className="pastrow">
-                    <span>{event.name} <span className="muted">· {longDate(event.date)}</span></span>
+                    <span>{myTitle(x)} <span className="muted">· {longDate(event.date)}</span></span>
                     <span className={`pill s-${assignment.status}`}>{STATUS_TEXT[assignment.status]}</span>
                   </div>
-                ))}
+                ); })}
               </div>
             </>
           )}
@@ -222,7 +258,7 @@ function CantMakeItForm({ item, onCancel, onDone }: { item: MyAssignment; onCanc
   return (
     <form onSubmit={submit} noValidate>
       <h2 id="cant-dlg-title">Can't make it?</h2>
-      <p className="muted">{item.event.name} · {[longDate(item.event.date), item.event.time].filter(Boolean).join(" · ")}</p>
+      <p className="muted">{myTitle(item)} · {[longDate(item.event.date), item.event.time].filter(Boolean).join(" · ")}</p>
       <p>No problem. We'll free up your spot and let the coordinators know so they can find someone else.</p>
       <div className="field">
         <label htmlFor="cant-reason">Anything they should know? (optional)</label>

@@ -94,6 +94,8 @@ Four boxes across the top show how many volunteers you have, how many are new in
 - **Follow-ups due**: your to-do calls and emails. Tick the box to mark one done.
 - **New volunteers**: people who joined recently, marked "Online" or "Paper card".
 
+The **Sign-up QR code** button on Home makes a QR code for your church's sign-up link, to print as a poster, put in the bulletin or show on a screen. See [Sharing the sign-up link](#sharing-the-sign-up-link) for everything it can do.
+
 ### Volunteers: finding the right people
 
 This is the searchable version of the card box.

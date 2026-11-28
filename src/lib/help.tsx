@@ -34,7 +34,7 @@ export const FIRST_STEPS: Record<HelpRole, { title: string; steps: ReactNode[] }
     title: "Welcome! You run the app for your church",
     steps: [
       <>You can do everything a coordinator can: <b>Home</b>, <b>Volunteers</b>, <b>Events &amp; projects</b> and <b>Follow-ups</b>.</>,
-      <>Under <b>Manage → People &amp; roles</b>, invite your coordinators by email and copy the link volunteers use to join.</>,
+      <>Under <b>Manage → People &amp; roles</b>, invite your coordinators by email, and copy the link volunteers use to join or print it as a QR code.</>,
       <>Under <b>Manage → Appearance</b>, set your church's name, colors and logo.</>,
     ],
   },
@@ -80,6 +80,7 @@ export const FAQS: Record<HelpRole, Faq[]> = {
     { q: "How do I take attendance?", a: <>After the event, open it (past events are under <b>Past · mark attendance</b>) and click <b>Attended</b> or <b>Missed</b> for each person, or <b>Mark all attended</b> and fix the few who didn't come. This builds each volunteer's "served" count.</> },
     { q: "A student needs their service hours signed.", a: <>Open <b>Service hours</b>, pick the dates (<b>This school year</b> starts August 1) and click <b>Details &amp; print</b> next to the student, then <b>Print summary to sign</b>. Hours come from events where they're marked Attended: each event's <b>Service hours</b>, or the length of its time if that's empty ("9:00 am – noon" is 3).</> },
     { q: "Someone pressed Can't make it. What now?", a: <>They show in red on <b>Home</b> with their note. Click it to open the event and add someone else. If they can come after all, click <b>Put back on roster</b>.</> },
+    { q: "How do I make a QR code for signing up?", a: <>Click <b>Sign-up QR code</b> on <b>Home</b> (or under <b>Manage → People &amp; roles</b>). Print it as a poster, download it for the bulletin or slides, show it full screen on a TV, or share or email it. Scanning it opens your church's sign-up page, where new volunteers sign up and returning ones sign in. It never signs anyone in by itself: each person still confirms their email.</> },
     { q: "What are follow-ups?", a: <>Your to-do list of calls and emails, like "Call Ann about the pierogi batch, due Friday". Add one with <b>Follow up</b> on any volunteer or on the Follow-ups page, and tick it when it's done.</> },
     { q: "Can I print or download lists?", a: <>Yes. On <b>Volunteers</b>, <b>Download spreadsheet</b> and <b>Print list</b> use whatever filters you've picked. On an event, use <b>Print sign-in sheet</b> or <b>Download roster</b>.</> },
     { q: "How do I change the checkboxes on the volunteer card?", a: <>Under <b>Manage → Ministries &amp; areas</b>. <b>Hide</b> stops offering a box on new cards but keeps it on people who already ticked it. <b>Delete</b> removes it everywhere.</> },

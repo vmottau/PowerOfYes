@@ -161,7 +161,11 @@ export function EventDetail() {
                   <span>{[v.phone, v.email].filter(Boolean).join(" · ") || "No contact info"}</span>
                 </div>
                 <div className="actions">
-                  <button className="btn small" type="button" onClick={() => void act(() => api.assign(ev.id, [v.id]), `${v.name} is on the roster`)}>Add to roster</button>
+                  <button className="btn small" type="button" onClick={() => {
+                    // someone who earlier said they can't make it is put back, not added twice
+                    const old = allRs.find((a) => a.volunteer_id === v.id);
+                    void act(() => old ? api.setAttendance(old.id, "assigned") : api.assign(ev.id, [v.id]), `${v.name} is on the roster`);
+                  }}>Add to roster</button>
                   <button className="btn small" type="button" onClick={() => void act(() => api.removeFromWaitlist(w.id), `Took ${v.name} off the waitlist`)}>Remove</button>
                 </div>
               </div>

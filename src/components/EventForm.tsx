@@ -44,6 +44,7 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [weekly, setWeekly] = useState(false);
+  const [created, setCreated] = useState<ChurchEvent | null>(null);
   const [until, setUntil] = useState("");
   const [alsoLater, setAlsoLater] = useState(true);
   const set = (p: Partial<EventInput>) => setF({ ...f, ...p });
@@ -60,11 +61,14 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
     setBusy(true);
     try {
       const input = { ...f, name: f.name.trim(), needed: jobs ? null : f.needed };
-      const ev = await api.saveEvent(input, event?.id);
+      // later weeks first, while this week still has its old date, so a changed date can't move the boundary
       if (event && laterWeeks > 0 && alsoLater) {
         const { date: _d, ...changes } = input; void _d;
-        await api.updateLaterWeeks(ev.id, changes);
+        await api.updateLaterWeeks(event.id, changes);
       }
+      // a new event saved on an earlier try (whose repeating then failed) is updated, not made twice
+      const ev = await api.saveEvent(input, event?.id ?? created?.id);
+      if (!event) setCreated(ev);
       const added = repeats ? await api.repeatWeekly(ev.id, untilDate) : undefined;
       onSaved(ev, jobs, added);
     }

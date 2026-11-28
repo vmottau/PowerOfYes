@@ -999,6 +999,8 @@ begin
   if ev.date is null then raise exception 'Give the event a date first, so the app knows which day it repeats on'; end if;
   sid := coalesce(ev.series_id, gen_random_uuid());
   if ev.series_id is null then update public.events set series_id = sid where id = ev.id; end if;
+  -- one extension of a series at a time, even when started from different weeks
+  perform pg_advisory_xact_lock(hashtextextended('repeat_weekly:' || sid::text, 0));
   -- copy the latest week, so changes made to "this and later weeks" carry on
   select * into ev from public.events where church_id = ev.church_id and series_id = sid and parent_id is null
    order by date desc nulls last, created_at desc limit 1;

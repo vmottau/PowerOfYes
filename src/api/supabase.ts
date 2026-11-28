@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Api, Assignment, AttendanceStatus, Branding, Church, ChurchEvent, ChurchSettings, EventInput, Followup, FollowupInput, Invite,
-  Membership, Ministry, MyAssignment, OpenEvent, Profile, Role, SentEmail, Session, Volunteer, VolunteerInput,
+  Membership, Ministry, MyAssignment, OpenEvent, Profile, Role, SentEmail, Session, Volunteer, VolunteerInput, WaitlistEntry,
 } from "./types";
 import { pickCurrentChurch, rememberChurch } from "./churchChoice";
 
@@ -134,7 +134,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       if (!user) return [];
       const me = check(await sb.from("volunteers").select("id").eq("church_id", cid()).eq("user_id", user.id).maybeSingle()) as { id: string } | null;
       if (!me) return [];
-      const rows = check(await sb.from("assignments").select("id, event_id, volunteer_id, status, cant_reason, cant_at, self_signup, events(*)").eq("volunteer_id", me.id)) as unknown as
+      const rows = check(await sb.from("assignments").select("*, events(*)").eq("volunteer_id", me.id)) as unknown as
         (Assignment & { events: ChurchEvent | null })[];
       return rows.filter((r) => r.events).map(({ events, ...a }) => ({ assignment: a, event: events! }));
     },
@@ -155,6 +155,14 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       check(await sb.rpc("sign_up_for_event", { event: eventId }));
     },
 
+    async joinWaitlist(eventId) {
+      return check(await sb.rpc("join_waitlist", { event: eventId })) as "signed_up" | "waitlisted";
+    },
+
+    async leaveWaitlist(eventId) {
+      check(await sb.rpc("leave_waitlist", { event: eventId }));
+    },
+
     async listVolunteers() {
       const rows = await allRows((a, b) => sb.from("volunteers").select("*, volunteer_notes(notes)").eq("church_id", cid()).order("name").order("id").range(a, b)) as unknown as
         (Omit<Volunteer, "notes"> & { volunteer_notes: { notes: string } | { notes: string }[] | null })[];
@@ -173,7 +181,8 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
 
     async deleteVolunteer(id) {
-      check(await sb.from("volunteers").delete().eq("id", id));
+      // locks the volunteer's events first, so it can't collide with their own "Can't make it" (see schema.sql)
+      check(await sb.rpc("delete_volunteer", { volunteer: id }));
     },
 
     async listEvents() {
@@ -190,7 +199,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
 
     async listAssignments() {
-      return await allRows((a, b) => sb.from("assignments").select("id, event_id, volunteer_id, status, cant_reason, cant_at, self_signup").eq("church_id", cid()).order("id").range(a, b)) as Assignment[];
+      return await allRows((a, b) => sb.from("assignments").select("*").eq("church_id", cid()).order("id").range(a, b)) as Assignment[];
     },
 
     async assign(eventId, volunteerIds) {
@@ -201,11 +210,19 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
 
     async setAttendance(assignmentId: string, status: AttendanceStatus) {
-      check(await sb.from("assignments").update({ status }).eq("id", assignmentId));
+      check(await sb.rpc("set_attendance", { assignment: assignmentId, new_status: status }));
     },
 
     async unassign(assignmentId) {
-      check(await sb.from("assignments").delete().eq("id", assignmentId));
+      check(await sb.rpc("remove_from_roster", { assignment: assignmentId }));
+    },
+
+    async listWaitlist() {
+      return await allRows((a, b) => sb.from("waitlist").select("id, event_id, volunteer_id, created_at").eq("church_id", cid()).order("created_at").order("id").range(a, b)) as WaitlistEntry[];
+    },
+
+    async removeFromWaitlist(id) {
+      check(await sb.from("waitlist").delete().eq("id", id));
     },
 
     async listFollowups() {

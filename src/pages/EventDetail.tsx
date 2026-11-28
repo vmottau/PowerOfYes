@@ -22,8 +22,10 @@ export function EventDetail() {
   const nav = useNavigate();
   const { ministries } = useAppState();
   const data = useLoad(async () => {
-    const [events, vols, asg] = await Promise.all([api.listEvents(), api.listVolunteers(), api.listAssignments()]);
-    return { events, vols, asg };
+    const [events, vols, asg, wait] = await Promise.all([api.listEvents(), api.listVolunteers(), api.listAssignments(),
+      // an older database without the waitlist still shows the rest of the event
+      api.listWaitlist().catch(() => [])]);
+    return { events, vols, asg, wait };
   }, [api]);
   const [editing, setEditing] = useState(false);
   const [pickQ, setPickQ] = useState("");
@@ -43,6 +45,9 @@ export function EventDetail() {
   const cantGo = allRs.filter((a) => a.status === "cant_make_it").map((a) => ({ a, v: volById.get(a.volunteer_id)! }));
   const roster = rs.map((a) => ({ a, v: volById.get(a.volunteer_id)! })).sort((x, y) => x.v.name.localeCompare(y.v.name));
   const onRoster = new Set(allRs.map((a) => a.volunteer_id));
+  const waitlist = data.data.wait.filter((w) => w.event_id === ev.id && volById.has(w.volunteer_id))
+    .sort((x, y) => x.created_at.localeCompare(y.created_at) || x.id.localeCompare(y.id))
+    .map((w) => ({ w, v: volById.get(w.volunteer_id)! }));
   const area = ministries.find((m) => m.id === ev.area);
   const interested = (vid: string) => !!ev.area && !!volById.get(vid)?.ministries.includes(ev.area);
   const cnt = (s: AttendanceStatus) => rs.filter((a) => a.status === s).length;
@@ -86,6 +91,7 @@ export function EventDetail() {
         <div><b>{ev.needed ? `${rs.length}/${ev.needed}` : rs.length}</b><small>On roster</small></div>
         <div><b>{cnt("attended")}</b><small>Attended</small></div>
         <div><b>{cnt("missed")}</b><small>Missed</small></div>
+        {waitlist.length > 0 && <div><b>{waitlist.length}</b><small>Waitlist</small></div>}
       </div>
 
       <section className="sect">
@@ -114,7 +120,7 @@ export function EventDetail() {
           <div className="roster">
             {roster.map(({ a, v }) => (
               <div className="rrow" key={a.id}>
-                <div className="who minw0"><b>{v.name}{a.self_signup && <span className="badge">Signed up online</span>}</b><span>{[v.phone, v.email].filter(Boolean).join(" · ") || "No contact info"}</span></div>
+                <div className="who minw0"><b>{v.name}{a.from_waitlist_at ? <span className="badge">Moved up from waitlist</span> : a.self_signup && <span className="badge">Signed up online</span>}</b><span>{[v.phone, v.email].filter(Boolean).join(" · ") || "No contact info"}</span></div>
                 <div className="seg" role="group" aria-label={`Attendance for ${v.name}`}>
                   {ATT.map((s) => (
                     <button key={s.id} type="button" className={`s-${s.id}`} aria-pressed={a.status === s.id} onClick={() => void setStatus(a, s.id)}>{s.label}</button>
@@ -142,6 +148,29 @@ export function EventDetail() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+        {waitlist.length > 0 && (
+          <div className="waitlist-list">
+            <h3>Waitlist <Tip>Volunteers who tried to sign up after the event was full, in the order they joined. When a spot opens, the first person is put on the roster and emailed.</Tip></h3>
+            {waitlist.map(({ w, v }, i) => (
+              <div className="rrow wait" key={w.id}>
+                <span className="place" aria-label={`Number ${i + 1} in line`}>{i + 1}</span>
+                <div className="who minw0">
+                  <b>{v.name}</b>
+                  <span>{[v.phone, v.email].filter(Boolean).join(" · ") || "No contact info"}</span>
+                </div>
+                <div className="actions">
+                  <button className="btn small" type="button" onClick={() => {
+                    // someone who earlier said they can't make it is put back, not added twice
+                    const old = allRs.find((a) => a.volunteer_id === v.id);
+                    void act(() => old ? api.setAttendance(old.id, "assigned") : api.assign(ev.id, [v.id]), `${v.name} is on the roster`);
+                  }}>Add to roster</button>
+                  <button className="btn small" type="button" onClick={() => void act(() => api.removeFromWaitlist(w.id), `Took ${v.name} off the waitlist`)}>Remove</button>
+                </div>
+              </div>
+            ))}
+            {!ev.open_signup && <p className="muted small">This event isn't open for sign-up right now, so no one moves up on their own. Add people to the roster yourself.</p>}
           </div>
         )}
       </section>

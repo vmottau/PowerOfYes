@@ -1,5 +1,5 @@
 import type {
-  Api, Assignment, Branding, Church, ChurchEvent, Followup, Invite, Ministry, Role, SentEmail, Session, Volunteer, VolunteerInput,
+  Api, Assignment, Branding, Church, ChurchEvent, Followup, Invite, Ministry, Role, SentEmail, Session, Volunteer, VolunteerInput, WaitlistEntry,
 } from "./types";
 import { DEFAULT_MINISTRIES } from "../lib/ministries";
 import { DEFAULT_BRANDING } from "../lib/brandingDefaults";
@@ -27,6 +27,8 @@ interface Store {
   events: Row<ChurchEvent>[];
   assignments: Row<Assignment>[];
   followups: Row<Followup>[];
+  /** People waiting for a spot on a full event (missing in demo data saved before the waitlist). */
+  waitlist?: Row<WaitlistEntry>[];
   /** Days before an event that reminders go out, by church (missing = 2). */
   reminderDays?: Record<string, number>;
   sessionUserId: string | null;
@@ -114,13 +116,53 @@ export function createDemoApi(): Api {
   const myVol = () => s.volunteers.find((v) => v.church_id === churchId && v.user_id === s.sessionUserId) ?? null;
   const taken = (eventId: string) => s.assignments.filter((a) => a.event_id === eventId && a.status !== "cant_make_it").length;
   const notify = () => listeners.forEach((l) => setTimeout(l, 0));
+  const waitlist = () => (s.waitlist ??= []);
+  const inLine = (eventId: string) => waitlist().filter((w) => w.event_id === eventId).sort((x, y) => x.created_at.localeCompare(y.created_at) || x.id.localeCompare(y.id));
+  const leaveLine = (eventId: string, volunteerId: string) => { s.waitlist = waitlist().filter((w) => !(w.event_id === eventId && w.volunteer_id === volunteerId)); };
+  const isOver = (date: string | null) => !!date && date < todayISO();
   // Same as the assignments_cant_cleared trigger: taking back "can't make it" clears the note and closes its follow-up.
+  // Same as the assignments_backfill trigger: someone on the roster leaves the waitlist; a freed spot goes to the next in line.
   const setStatus = (a: Row<Assignment>, status: Assignment["status"]) => {
-    if (a.status === "cant_make_it" && status !== "cant_make_it") {
+    const was = a.status;
+    if (was === "cant_make_it" && status !== "cant_make_it") {
       Object.assign(a, { cant_reason: "", cant_at: null });
       for (const f of s.followups) if (f.assignment_id === a.id && !f.done) { f.done = true; f.done_at = new Date().toISOString(); }
     }
     a.status = status;
+    if (status !== "cant_make_it") leaveLine(a.event_id, a.volunteer_id);
+    else if (was !== "cant_make_it") fillFromWaitlist(a.event_id);
+  };
+  // Same as fill_from_waitlist() in schema.sql: open spots go to the waitlist, first come first served. Returns who moved up.
+  function fillFromWaitlist(eventId: string): string[] {
+    const ev = s.events.find((e) => e.id === eventId);
+    const moved: string[] = [];
+    if (!ev || !ev.open_signup || isOver(ev.date)) return moved;
+    while (ev.needed == null || taken(ev.id) < ev.needed) {
+      const w = inLine(ev.id)[0]; if (!w) break;
+      s.waitlist = waitlist().filter((x) => x !== w);
+      // someone no longer in the church loses their place
+      const wv = s.volunteers.find((x) => x.id === w.volunteer_id);
+      if (wv?.user_id && !s.memberships.some((m) => m.church_id === ev.church_id && m.user_id === wv.user_id)) continue;
+      const now = new Date().toISOString();
+      const a = s.assignments.find((x) => x.event_id === ev.id && x.volunteer_id === w.volunteer_id);
+      if (a) { setStatus(a, "assigned"); a.from_waitlist_at = now; }
+      else s.assignments.push({ id: uid(), church_id: ev.church_id, event_id: ev.id, volunteer_id: w.volunteer_id, status: "assigned", cant_reason: "", cant_at: null, self_signup: true, from_waitlist_at: now });
+      moved.push(w.volunteer_id);
+    }
+    return moved;
+  }
+  // Same as signup_checks() in schema.sql.
+  const signupChecks = (eventId: string) => {
+    const ev = mine(s.events).find((e) => e.id === eventId);
+    if (!ev) throw new Error("That event could not be found.");
+    const v = myVol(); if (!v) throw new Error("Please fill in your volunteer card first.");
+    if (!ev.open_signup) throw new Error("This event isn't open for sign-up.");
+    if (isOver(ev.date)) throw new Error("This event has already happened.");
+    if (ev.area && !v.ministries.includes(ev.area)) {
+      const label = s.ministries.find((m) => m.church_id === ev.church_id && m.id === ev.area)?.label ?? ev.area;
+      throw new Error(`This event is for people who checked ${label}. Add it to your card to sign up.`);
+    }
+    return { ev, v };
   };
 
   function syncMe() {
@@ -208,7 +250,8 @@ export function createDemoApi(): Api {
       if (ev.date && ev.date < todayISO()) throw new Error("This event has already happened.");
       const r = reason.trim().slice(0, 500), now = new Date().toISOString();
       Object.assign(a, { status: "cant_make_it", cant_reason: r, cant_at: now });
-      s.followups.push({ id: uid(), church_id: a.church_id, volunteer_id: v.id, assignment_id: a.id, note: cantMakeItNote(ev, r), due: todayISO(), assigned_to: null, done: false, done_at: null, created_at: now });
+      // if someone on the waitlist gets the spot, there's no one to find
+      if (!fillFromWaitlist(ev.id).length) s.followups.push({ id: uid(), church_id: a.church_id, volunteer_id: v.id, assignment_id: a.id, note: cantMakeItNote(ev, r), due: todayISO(), assigned_to: null, done: false, done_at: null, created_at: now });
       save();
     },
     async canMakeItAfterAll(id) {
@@ -218,7 +261,7 @@ export function createDemoApi(): Api {
       if (!v || !a || !ev) throw new Error("That event isn't on your schedule.");
       if (a.status !== "cant_make_it") return;
       if (ev.date && ev.date < todayISO()) throw new Error("This event has already happened.");
-      if (ev.open_signup && ev.needed != null && taken(ev.id) >= ev.needed) throw new Error("Sorry, someone else has signed up for your spot and this event is full now.");
+      if (ev.open_signup && ev.needed != null && taken(ev.id) >= ev.needed) throw new Error("Sorry, someone else has taken your spot and this event is full now.");
       setStatus(a, "assigned");
       save();
     },
@@ -226,27 +269,38 @@ export function createDemoApi(): Api {
     // Same rules as open_events() and sign_up_for_event() in schema.sql.
     async listOpenEvents() {
       const v = myVol(); if (!v) return out([]);
+      const place = (e: ChurchEvent) => { const i = inLine(e.id).findIndex((w) => w.volunteer_id === v.id); return i < 0 ? null : i + 1; };
       return out(mine(s.events)
-        .filter((e) => e.open_signup && !(e.date && e.date < todayISO()) && (!e.area || v.ministries.includes(e.area))
-          && !s.assignments.some((a) => a.event_id === e.id && a.volunteer_id === v.id))
+        .filter((e) => !isOver(e.date) && ((e.open_signup && (!e.area || v.ministries.includes(e.area))) || place(e) !== null)
+          && !s.assignments.some((a) => a.event_id === e.id && a.volunteer_id === v.id && a.status !== "cant_make_it"))
         .sort((x, y) => (x.date ?? "9999").localeCompare(y.date ?? "9999") || x.name.localeCompare(y.name))
-        .map((e) => ({ ...strip(e), taken: taken(e.id) })));
+        .map((e) => ({ ...strip(e), taken: taken(e.id), waiting: inLine(e.id).length, my_place: place(e) })));
     },
     async signUpForEvent(eventId) {
-      const ev = mine(s.events).find((e) => e.id === eventId);
-      if (!ev) throw new Error("That event could not be found.");
-      const v = myVol(); if (!v) throw new Error("Please fill in your volunteer card first.");
-      if (!ev.open_signup) throw new Error("This event isn't open for sign-up.");
-      if (ev.date && ev.date < todayISO()) throw new Error("This event has already happened.");
-      if (ev.area && !v.ministries.includes(ev.area)) {
-        const label = s.ministries.find((m) => m.church_id === ev.church_id && m.id === ev.area)?.label ?? ev.area;
-        throw new Error(`This event is for people who checked ${label}. Add it to your card to sign up.`);
-      }
+      const { ev, v } = signupChecks(eventId);
       const a = s.assignments.find((x) => x.event_id === ev.id && x.volunteer_id === v.id);
       if (a && a.status !== "cant_make_it") throw new Error("You're already signed up for this event.");
       if (ev.needed != null && taken(ev.id) >= ev.needed) throw new Error("Sorry, this event is full now.");
       if (a) setStatus(a, "assigned");
       else s.assignments.push({ id: uid(), church_id: ev.church_id, event_id: ev.id, volunteer_id: v.id, status: "assigned", cant_reason: "", cant_at: null, self_signup: true });
+      save();
+    },
+    // Same as join_waitlist() and leave_waitlist() in schema.sql.
+    async joinWaitlist(eventId) {
+      const { ev, v } = signupChecks(eventId);
+      if (s.assignments.some((a) => a.event_id === ev.id && a.volunteer_id === v.id && a.status !== "cant_make_it")) throw new Error("You're already signed up for this event.");
+      if (inLine(ev.id).some((w) => w.volunteer_id === v.id)) return "waitlisted";
+      if (ev.needed == null || taken(ev.id) < ev.needed) {
+        const a = s.assignments.find((x) => x.event_id === ev.id && x.volunteer_id === v.id);
+        if (a) setStatus(a, "assigned");
+        else s.assignments.push({ id: uid(), church_id: ev.church_id, event_id: ev.id, volunteer_id: v.id, status: "assigned", cant_reason: "", cant_at: null, self_signup: true });
+        save(); return "signed_up";
+      }
+      waitlist().push({ id: uid(), church_id: ev.church_id, event_id: ev.id, volunteer_id: v.id, created_at: new Date().toISOString() });
+      save(); return "waitlisted";
+    },
+    async leaveWaitlist(eventId) {
+      const v = myVol(); if (v) leaveLine(eventId, v.id);
       save();
     },
 
@@ -261,8 +315,11 @@ export function createDemoApi(): Api {
     async deleteVolunteer(id) {
       requireStaff();
       s.volunteers = s.volunteers.filter((v) => !(v.id === id && v.church_id === churchId));
+      const freed = s.assignments.filter((a) => a.volunteer_id === id && a.status !== "cant_make_it").map((a) => a.event_id);
       s.assignments = s.assignments.filter((a) => a.volunteer_id !== id);
       s.followups = s.followups.filter((f) => f.volunteer_id !== id);
+      s.waitlist = waitlist().filter((w) => w.volunteer_id !== id);
+      freed.forEach(fillFromWaitlist);
       save();
     },
     async listEvents() { requireStaff(); return out(mine(s.events).map(strip)); },
@@ -270,12 +327,14 @@ export function createDemoApi(): Api {
       requireStaff();
       let e = id ? mine(s.events).find((x) => x.id === id) : undefined;
       if (e) Object.assign(e, input); else { e = { id: uid(), church_id: cid(), ...input }; s.events.push(e); }
+      fillFromWaitlist(e.id);
       save(); return out(strip(e));
     },
     async deleteEvent(id) {
       requireStaff();
       s.events = s.events.filter((e) => !(e.id === id && e.church_id === churchId));
       s.assignments = s.assignments.filter((a) => a.event_id !== id);
+      s.waitlist = waitlist().filter((w) => w.event_id !== id);
       save();
     },
     async listAssignments() { requireStaff(); return out(mine(s.assignments).map(strip)); },
@@ -285,11 +344,20 @@ export function createDemoApi(): Api {
       for (const vid of ids) {
         if (s.assignments.some((a) => a.event_id === eventId && a.volunteer_id === vid)) continue;
         s.assignments.push({ id: uid(), church_id: cid(), event_id: eventId, volunteer_id: vid, status: "assigned", cant_reason: "", cant_at: null }); n++;
+        leaveLine(eventId, vid);
       }
       save(); return n;
     },
     async setAttendance(id, status) { requireStaff(); const a = mine(s.assignments).find((x) => x.id === id); if (a) setStatus(a, status); save(); },
-    async unassign(id) { requireStaff(); s.assignments = s.assignments.filter((a) => !(a.id === id && a.church_id === churchId)); save(); },
+    async unassign(id) {
+      requireStaff();
+      const a = mine(s.assignments).find((x) => x.id === id); if (!a) return;
+      s.assignments = s.assignments.filter((x) => x !== a);
+      if (a.status !== "cant_make_it") fillFromWaitlist(a.event_id);
+      save();
+    },
+    async listWaitlist() { requireStaff(); return out(mine(waitlist()).map(strip)); },
+    async removeFromWaitlist(id) { requireStaff(); s.waitlist = waitlist().filter((w) => !(w.id === id && w.church_id === churchId)); save(); },
 
     async listFollowups() { requireStaff(); return out(mine(s.followups).map(strip)); },
     async saveFollowup(input, id) {
@@ -376,6 +444,8 @@ export function createDemoApi(): Api {
         if (!ev || !v) continue;
         if (a.status === "assigned" && days > 0 && v.email && ev.date && ev.date > today && ev.date <= last)
           list.push({ id: `r-${a.id}`, kind: "reminder", to_email: v.email, subject: `Reminder: ${ev.name}`, status: "waiting", error: "", created_at: new Date().toISOString(), sent_at: null });
+        if (a.status === "assigned" && a.from_waitlist_at && v.email && !isOver(ev.date))
+          list.push({ id: `w-${a.id}`, kind: "waitlist", to_email: v.email, subject: `A spot opened up for you: ${ev.name}`, status: "waiting", error: "", created_at: a.from_waitlist_at, sent_at: null });
         if (a.status === "cant_make_it")
           list.push({ id: `c-${a.id}`, kind: "cant_make_it", to_email: "the event's coordinator", subject: `${v.name} can't make it to ${ev.name}`, status: "waiting", error: "", created_at: a.cant_at ?? new Date().toISOString(), sent_at: null });
       }

@@ -54,7 +54,7 @@ export function Emails() {
             </select>
           ) : <div id="em-days">{pick === null ? "…" : choices.find(([d]) => d === pick)?.[1]} <span className="muted small">(a church admin can change this)</span></div>}
         </div>
-        <p className="muted small">When a volunteer presses "Can't make it", the coordinator who created the event gets an email right away (or the church admins, if that person isn't a coordinator here anymore). Volunteers without an email address on their card don't get reminders.</p>
+        <p className="muted small">When a volunteer presses "Can't make it", the coordinator who created the event gets an email right away (or the church admins, if that person isn't a coordinator here anymore). When someone is moved up from an event's waitlist, they get an email saying a spot opened up. Volunteers without an email address on their card don't get these emails.</p>
       </section>
 
       <section className="panel">

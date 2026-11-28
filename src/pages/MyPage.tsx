@@ -3,7 +3,7 @@ import { useApi, type MyAssignment, type OpenEvent, type VolunteerInput } from "
 import { PageHeader, useAppState } from "../App";
 import { VolunteerFields, validateVolunteer } from "../components/VolunteerFields";
 import { Modal } from "../components/Modal";
-import { dateParts, isPast, longDate } from "../lib/format";
+import { dateParts, isPast, longDate, plural } from "../lib/format";
 import { errText, useLoad, useToast } from "../lib/hooks";
 
 const STATUS_TEXT = { assigned: "Scheduled", attended: "You served", missed: "Marked absent", cant_make_it: "Couldn't make it" } as const;
@@ -52,6 +52,23 @@ export function MyPage() {
     finally { setSigning(null); await Promise.all([mine.reload(), open.reload()]); }
   }
 
+  async function joinWaitlist(ev: OpenEvent) {
+    setSigning(ev.id);
+    try {
+      const r = await api.joinWaitlist(ev.id);
+      toast(r === "signed_up" ? `A spot just opened, so you're signed up for ${ev.name}. Thank you!`
+        : `You're on the waitlist for ${ev.name}. If a spot opens, we'll put you on the schedule and email you.`);
+    } catch (err) { toast(errText(err)); }
+    finally { setSigning(null); await Promise.all([mine.reload(), open.reload()]); }
+  }
+
+  async function leaveWaitlist(ev: OpenEvent) {
+    setSigning(ev.id);
+    try { await api.leaveWaitlist(ev.id); toast(`You're off the waitlist for ${ev.name}`); }
+    catch (err) { toast(errText(err)); }
+    finally { setSigning(null); await open.reload(); }
+  }
+
   if (me.loading && !me.data) return <p className="muted">Loading your card…</p>;
   if (me.error) return <div className="notice">{me.error}</div>;
 
@@ -60,7 +77,11 @@ export function MyPage() {
   const items = (mine.data ?? []).slice().sort((a, b) => (a.event.date ?? "9999").localeCompare(b.event.date ?? "9999"));
   const upcoming = items.filter((x) => !isPast(x.event.date));
   const past = items.filter((x) => isPast(x.event.date)).reverse();
-  const openList = (open.data ?? []).filter((x) => !isPast(x.date));
+  // An event they said they can't make it to shows here only once it's full (to join the waitlist) or they're waiting:
+  // while there's room, "I can make it after all" under Where you're scheduled puts them back.
+  const cantIds = new Set(items.filter((x) => x.assignment.status === "cant_make_it").map((x) => x.event.id));
+  const openList = (open.data ?? []).filter((x) => !isPast(x.date)
+    && (!cantIds.has(x.id) || x.my_place != null || (x.needed != null && x.taken >= x.needed)));
   const served = items.filter((x) => x.assignment.status === "attended").length;
 
   return (
@@ -102,20 +123,30 @@ export function MyPage() {
             {openList.map((ev) => {
               const d = dateParts(ev.date);
               const left = ev.needed == null ? null : Math.max(0, ev.needed - ev.taken);
+              const waiting = ev.my_place != null;
+              const busyHere = signing === ev.id;
               return (
-                <div key={ev.id} className={"ev static myev openev" + (left === 0 ? " full" : "")}>
+                <div key={ev.id} className={"ev static myev openev" + (left === 0 || waiting ? " full" : "") + (waiting ? " waiting" : "")}>
                   <div className="date"><small>{d.mon}</small><b>{d.day}</b></div>
                   <div className="minw0">
                     <h3>{ev.name}</h3>
                     <p>{[longDate(ev.date), ev.time, ev.place, ev.area ? label(ev.area) : ""].filter(Boolean).join(" · ")}</p>
                     {ev.notes && <p>{ev.notes}</p>}
-                    <p className="spots">{left === null ? (ev.taken ? `${ev.taken} signed up so far` : "Be the first to sign up")
-                      : left === 0 ? "All spots are taken" : `${left} of ${ev.needed} ${ev.needed === 1 ? "spot" : "spots"} left`}</p>
+                    {waiting ? (
+                      <p className="cantnote"><span className="pill waitlist">On the waitlist</span>
+                        You're {ev.my_place === 1 ? "next in line" : `number ${ev.my_place} in line`}. If a spot opens up, we'll put you on the schedule and email you.</p>
+                    ) : (
+                      <p className="spots">{left === null ? (ev.taken ? `${ev.taken} signed up so far` : "Be the first to sign up")
+                        : left === 0 ? `All spots are taken${ev.waiting ? `. ${plural(ev.waiting, "person", "people")} on the waitlist` : ""}`
+                        : `${left} of ${ev.needed} ${ev.needed === 1 ? "spot" : "spots"} left`}</p>
+                    )}
                   </div>
                   <div className="myev-act">
-                    {left === 0
-                      ? <span className="pill paper">Full</span>
-                      : <button className="btn small primary" type="button" disabled={signing === ev.id} onClick={() => void signUp(ev)}>{signing === ev.id ? "Signing up…" : "Sign me up"}</button>}
+                    {waiting
+                      ? <button className="linkbtn" type="button" disabled={busyHere} onClick={() => void leaveWaitlist(ev)}>Leave the waitlist</button>
+                      : left === 0
+                      ? <button className="btn small" type="button" disabled={busyHere} onClick={() => void joinWaitlist(ev)}>{busyHere ? "Joining…" : "Join the waitlist"}</button>
+                      : <button className="btn small primary" type="button" disabled={busyHere} onClick={() => void signUp(ev)}>{busyHere ? "Signing up…" : "Sign me up"}</button>}
                   </div>
                 </div>
               );
@@ -140,6 +171,7 @@ export function MyPage() {
                       <p>{[longDate(event.date), event.time, event.place].filter(Boolean).join(" · ")}</p>
                       {event.notes && <p>{event.notes}</p>}
                       {cant && <p className="cantnote"><span className="pill s-cant_make_it">Can't make it</span> We let the coordinators know. Thank you for telling us ahead of time.</p>}
+                      {!cant && assignment.from_waitlist_at && <p className="cantnote"><span className="pill waitlist">From the waitlist</span> A spot opened up, so you're on the schedule now.</p>}
                     </div>
                     <div className="myev-act">
                       {assignment.status === "assigned" && <button className="btn small" type="button" onClick={() => setCantFor({ assignment, event })}>Can't make it</button>}
@@ -170,7 +202,7 @@ export function MyPage() {
 
       <Modal open={!!cantFor} onClose={() => setCantFor(null)} labelledBy="cant-dlg-title">
         {cantFor && <CantMakeItForm item={cantFor} onCancel={() => setCantFor(null)}
-          onDone={() => { setCantFor(null); toast("Thanks for letting us know. The coordinators have been told."); void mine.reload(); }} />}
+          onDone={() => { setCantFor(null); toast("Thanks for letting us know. The coordinators have been told."); void mine.reload(); void open.reload(); }} />}
       </Modal>
     </div>
   );

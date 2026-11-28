@@ -8,7 +8,8 @@
 --   Coordinator    : sees that church's volunteers, events, follow-ups and lists; records attendance.
 --   Volunteer      : their own card at that church and the events they're assigned to, and can say
 --                    "I can't make it" to an upcoming one (see cant_make_it below). They can also sign
---                    themselves up for events a coordinator opened for sign-up (see sign_up_for_event).
+--                    themselves up for events a coordinator opened for sign-up (see sign_up_for_event),
+--                    and join the waitlist of one that's full (see join_waitlist).
 -- Every row of church data carries church_id, and every rule below checks the person's role in that church.
 
 create extension if not exists pgcrypto;
@@ -161,6 +162,24 @@ alter table public.followups add column if not exists assignment_id uuid referen
 alter table public.events add column if not exists open_signup boolean not null default false;
 -- True when the volunteer signed themselves up, so coordinators can tell on the roster.
 alter table public.assignments add column if not exists self_signup boolean not null default false;
+
+-- Added for the waitlist. When an event open for sign-up is full, volunteers can join its waitlist.
+-- When a spot opens (someone can't make it, is taken off the roster, or more people are needed),
+-- the next person in line is put on the roster and emailed (see fill_from_waitlist).
+create table if not exists public.waitlist (
+  id uuid primary key default gen_random_uuid(),
+  church_id uuid not null,
+  event_id uuid not null,
+  volunteer_id uuid not null,
+  created_at timestamptz not null default now(),
+  unique (event_id, volunteer_id),
+  foreign key (event_id, church_id) references public.events (id, church_id) on delete cascade,
+  foreign key (volunteer_id, church_id) references public.volunteers (id, church_id) on delete cascade
+);
+create index if not exists waitlist_church_idx on public.waitlist (church_id);
+create index if not exists waitlist_volunteer_idx on public.waitlist (volunteer_id);
+-- When the volunteer was moved up from the waitlist onto the roster (null if they weren't).
+alter table public.assignments add column if not exists from_waitlist_at timestamptz;
 
 -- ---------------------------------------------------------------------------
 -- Role helpers (security definer so the rules can read memberships without recursion)
@@ -378,7 +397,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['events', 'assignments', 'followups', 'volunteer_notes', 'invites'] loop
+  foreach t in array array['events', 'assignments', 'followups', 'volunteer_notes', 'invites', 'waitlist'] loop
     execute format('drop trigger if exists %I_lock_church on public.%I', t, t);
     execute format('create trigger %I_lock_church before update on public.%I for each row execute function public.lock_church_id()', t, t);
   end loop;
@@ -470,19 +489,23 @@ $$;
 
 -- Volunteer: "I can't make it" for one of their own upcoming events. Frees the spot and puts a
 -- follow-up on the coordinators' list (assigned to whoever created the event, if they're still staff).
+-- If someone is on the event's waitlist, they get the spot instead, and no follow-up is needed.
 create or replace function public.cant_make_it(assignment uuid, reason text default '') returns void
 language plpgsql security definer set search_path = public as $$
 declare a record; ev record; v record; r text := left(trim(coalesce(reason, '')), 500); owner uuid;
 begin
+  -- lock the event first, then the assignment (the same order as sign_up_for_event, so the two can't deadlock)
+  select * into ev from public.events where id = (select event_id from public.assignments where id = assignment) for update;
   select * into a from public.assignments where id = assignment for update;
   if a.id is null or a.volunteer_id is distinct from public.my_volunteer_id(a.church_id) then
     raise exception 'That event isn''t on your schedule';
   end if;
   if a.status <> 'assigned' then raise exception 'You''ve already let us know about this event'; end if;
-  select * into ev from public.events where id = a.event_id;
   if public.event_is_over(ev.date) then raise exception 'This event has already happened'; end if;
   select * into v from public.volunteers where id = a.volunteer_id;
+  -- the assignments_backfill trigger moves the next person on the waitlist into the spot
   update public.assignments set status = 'cant_make_it', cant_reason = r, cant_at = now() where id = a.id;
+  if public.moved_up_now(ev.id) is not null then return; end if;
   owner := case when public.church_role_of(ev.created_by, a.church_id) in ('coordinator', 'admin') then ev.created_by end;
   insert into public.followups (church_id, volunteer_id, assignment_id, note, due, assigned_to)
   values (a.church_id, a.volunteer_id, a.id,
@@ -508,7 +531,7 @@ begin
   -- on an event open for sign-up, someone else may have taken the freed spot
   if ev.open_signup and ev.needed is not null and (select count(*) from public.assignments
        where event_id = ev.id and status <> 'cant_make_it') >= ev.needed then
-    raise exception 'Sorry, someone else has signed up for your spot and this event is full now';
+    raise exception 'Sorry, someone else has taken your spot and this event is full now';
   end if;
   -- the assignments_cant_cleared trigger clears the note and closes the follow-up
   update public.assignments set status = 'assigned' where id = a.id;
@@ -540,29 +563,36 @@ create trigger assignments_cant_cleared before update on public.assignments
   for each row execute function public.clear_cant_make_it();
 
 -- Volunteer: the events open for sign-up that they could join (their church, upcoming, an area they
--- checked or a general event, not already on their schedule), with how many spots are taken.
--- Full events are listed too, so volunteers can see them; sign_up_for_event refuses them.
-create or replace function public.open_events(c uuid)
+-- checked or a general event, not already on their schedule unless they said they can't make it), with how many spots are taken.
+-- Full events are listed too, so volunteers can see them and join the waitlist; sign_up_for_event refuses them.
+-- waiting is how many are on the waitlist, and my_place is this volunteer's place in line (null if not on it).
+-- An event they're waiting for stays listed even if a coordinator closes sign-up, so they can leave the waitlist.
+drop function if exists public.open_events(uuid);
+create function public.open_events(c uuid)
 returns table (id uuid, name text, date date, "time" text, place text, area text, needed int, notes text,
-               open_signup boolean, taken int)
+               open_signup boolean, taken int, waiting int, my_place int)
 language sql stable security definer set search_path = public as $$
   select e.id, e.name, e.date, e.time, e.place, e.area, e.needed, e.notes, e.open_signup,
-         (select count(*)::int from public.assignments t where t.event_id = e.id and t.status <> 'cant_make_it')
+         (select count(*)::int from public.assignments t where t.event_id = e.id and t.status <> 'cant_make_it'),
+         (select count(*)::int from public.waitlist w where w.event_id = e.id),
+         (select 1 + (select count(*)::int from public.waitlist w
+                       where w.event_id = e.id and (w.created_at, w.id) < (m.created_at, m.id))
+            from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id)
     from public.events e
     join public.volunteers v on v.church_id = e.church_id and v.user_id = auth.uid()
-   where e.church_id = c and public.church_role(c) is not null and e.open_signup and not public.event_is_over(e.date)
-     and (e.area is null or e.area = any (v.ministries))
-     and not exists (select 1 from public.assignments a where a.event_id = e.id and a.volunteer_id = v.id)
+   where e.church_id = c and public.church_role(c) is not null and not public.event_is_over(e.date)
+     and ((e.open_signup and (e.area is null or e.area = any (v.ministries)))
+          or exists (select 1 from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id))
+     -- someone who said "can't make it" still sees it, so they can join the waitlist once it's full
+     and not exists (select 1 from public.assignments a where a.event_id = e.id and a.volunteer_id = v.id and a.status <> 'cant_make_it')
    order by e.date nulls last, e.name
 $$;
 
--- Volunteer: claim a spot on an event that's open for sign-up. The event row is locked so two people
--- can't take the last spot at the same moment.
-create or replace function public.sign_up_for_event(event uuid) returns uuid
-language plpgsql security definer set search_path = public as $$
-declare ev record; me uuid; a record; taken int; new_id uuid;
+-- The checks for signing up or joining a waitlist. Returns the volunteer's card id.
+create or replace function public.signup_checks(ev public.events) returns uuid
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid;
 begin
-  select * into ev from public.events where id = event for update;
   if ev.id is null or not public.is_member(ev.church_id) then raise exception 'That event could not be found'; end if;
   me := public.my_volunteer_id(ev.church_id);
   if me is null then raise exception 'Please fill in your volunteer card first'; end if;
@@ -572,6 +602,19 @@ begin
     raise exception 'This event is for people who checked %. Add it to your card to sign up.',
       coalesce((select label from public.ministries where church_id = ev.church_id and id = ev.area), ev.area);
   end if;
+  return me;
+end;
+$$;
+revoke execute on function public.signup_checks(public.events) from public, anon, authenticated;
+
+-- Volunteer: claim a spot on an event that's open for sign-up. The event row is locked so two people
+-- can't take the last spot at the same moment.
+create or replace function public.sign_up_for_event(event uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare ev public.events; me uuid; a record; taken int; new_id uuid;
+begin
+  select * into ev from public.events where id = event for update;
+  me := public.signup_checks(ev);
   select * into a from public.assignments where event_id = ev.id and volunteer_id = me for update;
   if a.id is not null and a.status <> 'cant_make_it' then raise exception 'You''re already signed up for this event'; end if;
   select count(*) into taken from public.assignments where event_id = ev.id and status <> 'cant_make_it';
@@ -584,6 +627,156 @@ begin
   insert into public.assignments (church_id, event_id, volunteer_id, self_signup)
   values (ev.church_id, ev.id, me, true) returning id into new_id;
   return new_id;
+end;
+$$;
+
+-- Volunteer: join the waitlist of a full event that's open for sign-up. If a spot is free after all,
+-- they're signed up instead. Returns 'signed_up' or 'waitlisted'.
+create or replace function public.join_waitlist(event uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare ev public.events; me uuid; taken int;
+begin
+  select * into ev from public.events where id = event for update;
+  me := public.signup_checks(ev);
+  if exists (select 1 from public.assignments where event_id = ev.id and volunteer_id = me and status <> 'cant_make_it') then
+    raise exception 'You''re already signed up for this event';
+  end if;
+  if exists (select 1 from public.waitlist where event_id = ev.id and volunteer_id = me) then return 'waitlisted'; end if;
+  select count(*) into taken from public.assignments where event_id = ev.id and status <> 'cant_make_it';
+  if ev.needed is null or taken < ev.needed then
+    perform public.sign_up_for_event(ev.id);
+    return 'signed_up';
+  end if;
+  insert into public.waitlist (church_id, event_id, volunteer_id) values (ev.church_id, ev.id, me);
+  return 'waitlisted';
+end;
+$$;
+
+-- Volunteer: take themselves off an event's waitlist.
+create or replace function public.leave_waitlist(event uuid) returns void
+language sql security definer set search_path = public as $$
+  delete from public.waitlist w where w.event_id = event and w.volunteer_id = public.my_volunteer_id(w.church_id)
+$$;
+
+-- Fills an event's open spots from its waitlist, first come first served: each person is put on the
+-- roster (and emailed, see queue_moved_up_email). Only for upcoming events that are open for sign-up.
+-- Runs on its own when a spot opens; the app never calls it.
+create or replace function public.fill_from_waitlist(e uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare ev public.events; w public.waitlist; n int := 0; moved uuid;
+begin
+  select * into ev from public.events where id = e for update;
+  if not found or not ev.open_signup or public.event_is_over(ev.date) then return 0; end if;
+  loop
+    exit when ev.needed is not null and (select count(*) from public.assignments
+                                          where event_id = ev.id and status <> 'cant_make_it') >= ev.needed;
+    -- claim the first person in line (they may be leaving or being removed at this very moment)
+    delete from public.waitlist where id = (select id from public.waitlist where event_id = ev.id
+                                             order by created_at, id limit 1 for update skip locked)
+    returning * into w;
+    exit when not found;
+    -- someone no longer in the church loses their place
+    if exists (select 1 from public.volunteers v where v.id = w.volunteer_id and v.user_id is not null
+                 and public.church_role_of(v.user_id, ev.church_id) is null) then
+      continue;
+    end if;
+    moved := null;
+    -- they may still be on the event from before, marked "can't make it"
+    update public.assignments set status = 'assigned', from_waitlist_at = now()
+     where event_id = ev.id and volunteer_id = w.volunteer_id returning id into moved;
+    if moved is null then
+      insert into public.assignments (church_id, event_id, volunteer_id, self_signup, from_waitlist_at)
+      values (ev.church_id, ev.id, w.volunteer_id, true, now());
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.fill_from_waitlist(uuid) from public, anon, authenticated;
+
+-- The names of whoever was just moved up from this event's waitlist (in this same transaction), or null.
+create or replace function public.moved_up_now(e uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select string_agg(v.name, ' and ' order by a.created_at)
+    from public.assignments a join public.volunteers v on v.id = a.volunteer_id
+   where a.event_id = e and a.status = 'assigned' and a.from_waitlist_at = now()
+$$;
+revoke execute on function public.moved_up_now(uuid) from public, anon, authenticated;
+
+-- Someone put on the roster leaves the waitlist. A spot that opens (they can't make it, or are taken
+-- off the roster) goes to the next person waiting.
+create or replace function public.assignments_waitlist() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    if old.status <> 'cant_make_it' then perform public.fill_from_waitlist(old.event_id); end if;
+    return null;
+  end if;
+  if new.status <> 'cant_make_it' then
+    delete from public.waitlist where event_id = new.event_id and volunteer_id = new.volunteer_id;
+  elsif tg_op = 'UPDATE' and old.status <> 'cant_make_it' then
+    perform public.fill_from_waitlist(new.event_id);
+  end if;
+  return null;
+end;
+$$;
+-- named to run before assignments_cant_alert, so the alert can say who got the spot
+drop trigger if exists assignments_backfill on public.assignments;
+create trigger assignments_backfill after insert or delete or update of status on public.assignments
+  for each row execute function public.assignments_waitlist();
+
+-- More spots (or sign-up opened again) fills them from the waitlist.
+create or replace function public.events_waitlist() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (new.needed, new.open_signup, new.date) is distinct from (old.needed, old.open_signup, old.date) then
+    perform public.fill_from_waitlist(new.id);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists events_backfill on public.events;
+create trigger events_backfill after update on public.events
+  for each row execute function public.events_waitlist();
+
+-- Coordinator roster changes. They lock the event before the assignment, the same order as
+-- cant_make_it and sign-up, so a coordinator and a volunteer acting on the same event at the same
+-- moment wait for each other instead of deadlocking (a spot that opens may move someone up).
+create or replace function public.set_attendance(assignment uuid, new_status text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid; e uuid;
+begin
+  select church_id, event_id into c, e from public.assignments where id = assignment;
+  if c is null or not public.is_staff(c) then raise exception 'Only coordinators can do that'; end if;
+  perform 1 from public.events where id = e for update;
+  update public.assignments set status = new_status where id = assignment;
+end;
+$$;
+
+create or replace function public.remove_from_roster(assignment uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid; e uuid;
+begin
+  select church_id, event_id into c, e from public.assignments where id = assignment;
+  if c is null then return; end if;
+  if not public.is_staff(c) then raise exception 'Only coordinators can do that'; end if;
+  perform 1 from public.events where id = e for update;
+  delete from public.assignments where id = assignment;
+end;
+$$;
+
+-- Deleting a volunteer takes them off every roster, so lock those events first (in a fixed order).
+create or replace function public.delete_volunteer(volunteer uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid;
+begin
+  select church_id into c from public.volunteers where id = volunteer;
+  if c is null then return; end if;
+  if not public.is_staff(c) then raise exception 'Only coordinators can do that'; end if;
+  perform 1 from public.events where id in (select event_id from public.assignments where volunteer_id = volunteer)
+    order by id for update;
+  delete from public.volunteers where id = volunteer;
 end;
 $$;
 
@@ -617,6 +810,16 @@ revoke execute on function public.open_events(uuid) from public, anon;
 revoke execute on function public.sign_up_for_event(uuid) from public, anon;
 grant execute on function public.open_events(uuid) to authenticated;
 grant execute on function public.sign_up_for_event(uuid) to authenticated;
+revoke execute on function public.join_waitlist(uuid) from public, anon;
+revoke execute on function public.leave_waitlist(uuid) from public, anon;
+grant execute on function public.join_waitlist(uuid) to authenticated;
+grant execute on function public.leave_waitlist(uuid) to authenticated;
+revoke execute on function public.set_attendance(uuid, text) from public, anon;
+revoke execute on function public.remove_from_roster(uuid) from public, anon;
+revoke execute on function public.delete_volunteer(uuid) from public, anon;
+grant execute on function public.set_attendance(uuid, text) to authenticated;
+grant execute on function public.remove_from_roster(uuid) to authenticated;
+grant execute on function public.delete_volunteer(uuid) to authenticated;
 grant execute on function public.sync_me() to authenticated;
 grant execute on function public.join_church(text) to authenticated;
 grant execute on function public.create_church(text, text, text) to authenticated;
@@ -629,7 +832,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['profiles', 'churches', 'memberships', 'invites', 'ministries', 'volunteers',
-                           'volunteer_notes', 'events', 'assignments', 'followups'] loop
+                           'volunteer_notes', 'events', 'assignments', 'followups', 'waitlist'] loop
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
@@ -726,13 +929,23 @@ drop policy if exists "assignments: staff write" on public.assignments;
 create policy "assignments: staff write" on public.assignments
   for all to authenticated using (public.is_staff(church_id)) with check (public.is_staff(church_id));
 
+-- waitlist: staff see and manage their church's; a volunteer sees their own places in line
+-- (they join and leave through join_waitlist and leave_waitlist)
+drop policy if exists "waitlist: read" on public.waitlist;
+create policy "waitlist: read" on public.waitlist
+  for select to authenticated using (public.is_staff(church_id) or volunteer_id = public.my_volunteer_id(church_id));
+drop policy if exists "waitlist: staff write" on public.waitlist;
+create policy "waitlist: staff write" on public.waitlist
+  for all to authenticated using (public.is_staff(church_id)) with check (public.is_staff(church_id));
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 -- Visitors never list churches. A church link looks up that one church through church_by_slug().
 revoke select on public.churches from anon;
 
 -- ---------------------------------------------------------------------------
--- Emails: reminders before events, and an alert when someone can't make it
+-- Emails: reminders before events, an alert when someone can't make it, and a note to someone
+-- moved up from a waitlist
 -- ---------------------------------------------------------------------------
 -- The database writes each email into email_outbox. Nothing is actually sent until
 -- supabase/email-setup.sql has been run once with an email service key (see the README).
@@ -773,6 +986,9 @@ create table if not exists public.email_outbox (
 );
 -- for a "can't make it" alert: which time they pressed it (pressing it again later is a new alert)
 alter table public.email_outbox add column if not exists cant_at timestamptz;
+-- Added for the waitlist: "a spot opened up for you" emails.
+alter table public.email_outbox drop constraint if exists email_outbox_kind_check;
+alter table public.email_outbox add constraint email_outbox_kind_check check (kind in ('reminder', 'cant_make_it', 'waitlist'));
 create index if not exists email_outbox_status_idx on public.email_outbox (status, created_at);
 create index if not exists email_outbox_church_idx on public.email_outbox (church_id, created_at desc);
 
@@ -856,10 +1072,12 @@ revoke execute on function public.queue_reminders() from public, anon, authentic
 -- coordinator or admin there), otherwise the church's admins. Taking it back cancels an unsent alert.
 create or replace function public.queue_cant_make_it_alert() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare ev public.events; v public.volunteers; c public.churches; owner uuid;
+declare ev public.events; v public.volunteers; c public.churches; owner uuid; filled text;
 begin
   if new.status = 'cant_make_it' and old.status is distinct from 'cant_make_it' then
     select * into ev from public.events where id = new.event_id;
+    -- who got the spot from the waitlist, if anyone (the assignments_backfill trigger ran just before this one)
+    filled := public.moved_up_now(new.event_id);
     -- the event's creator, if they're still staff here and have an email address
     select p.id into owner from public.profiles p
      where p.id = ev.created_by and public.email_ok(p.email)
@@ -875,7 +1093,9 @@ begin
            v.name || E' let us know they can''t make it to:\n\n'
              || public.email_event_lines(ev) || E'\n\n'
              || case when trim(new.cant_reason) <> '' then 'They said: "' || trim(new.cant_reason) || E'"\n\n' else '' end
-             || E'Their spot is open again, and there''s a follow-up on your list to find someone else.\n'
+             || case when filled is not null
+                  then 'Their spot went to ' || filled || E', who was next on the waitlist. We emailed them to let them know.\n'
+                  else E'Their spot is open again, and there''s a follow-up on your list to find someone else.\n' end
              || case when trim(v.phone) <> '' or public.email_ok(v.email) then
                   'You can reach ' || split_part(trim(v.name), ' ', 1) || ' at '
                   || concat_ws(' or ', nullif(trim(v.phone), ''), case when public.email_ok(v.email) then lower(trim(v.email)) end)
@@ -899,9 +1119,41 @@ drop trigger if exists assignments_cant_alert on public.assignments;
 create trigger assignments_cant_alert after update of status on public.assignments
   for each row execute function public.queue_cant_make_it_alert();
 
+-- When someone is moved up from a waitlist onto the roster, email them that they have a spot.
+create or replace function public.queue_moved_up_email() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare ev public.events; v public.volunteers; c public.churches;
+begin
+  if new.from_waitlist_at is not null and (tg_op = 'INSERT' or new.from_waitlist_at is distinct from old.from_waitlist_at) then
+    select * into ev from public.events where id = new.event_id;
+    select * into v from public.volunteers where id = new.volunteer_id;
+    select * into c from public.churches where id = new.church_id;
+    if not public.email_ok(v.email) or not c.active then return new; end if;
+    insert into public.email_outbox (church_id, kind, assignment_id, dedupe_key, to_email, reply_to, subject, body)
+    values (new.church_id, 'waitlist', new.id, 'waitlist:' || new.id || ':' || new.from_waitlist_at,
+            lower(trim(v.email)),
+            case when public.church_role_of(ev.created_by, new.church_id) in ('coordinator', 'admin')
+                 then coalesce((select p.email from public.profiles p where p.id = ev.created_by), '') else '' end,
+            'A spot opened up for you: ' || ev.name || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', ''),
+            'Hi ' || split_part(trim(v.name), ' ', 1) || E',\n\n'
+              || E'Good news! A spot opened up, so you''ve been moved from the waitlist onto the schedule for:\n\n'
+              || public.email_event_lines(ev) || E'\n\n'
+              || E'If you can''t make it anymore, please let us know so the next person can have the spot. Open your card and press "Can''t make it":\n'
+              || public.email_church_link(c) || E'\n\n'
+              || 'Thank you,' || E'\n' || c.org_name)
+    on conflict (dedupe_key) do nothing;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists assignments_moved_up_email on public.assignments;
+create trigger assignments_moved_up_email after insert or update of from_waitlist_at on public.assignments
+  for each row execute function public.queue_moved_up_email();
+
 -- Run just before sending. Unsent reminders get the event's current details, and anything that
 -- no longer applies is not sent: a reminder for someone taken off the event, an event that moved or is
--- over, or a church that turned reminders off; an alert for someone who said they can make it after all.
+-- over, or a church that turned reminders off; an alert for someone who said they can make it after all;
+-- a "spot opened up" note for someone no longer on the event.
 create or replace function public.refresh_queued_emails() returns int
 language plpgsql security definer set search_path = public as $$
 declare n int; m int;
@@ -919,6 +1171,12 @@ begin
    where o.kind = 'cant_make_it' and o.status = 'waiting'
      and not exists (select 1 from public.assignments a
                       where a.id = o.assignment_id and a.status = 'cant_make_it' and a.cant_at is not distinct from o.cant_at);
+  get diagnostics m = row_count;
+  n := n + m;
+  update public.email_outbox o set status = 'cancelled', error = 'No longer on the event'
+   where o.kind = 'waitlist' and o.status = 'waiting'
+     and not exists (select 1 from public.assignments a join public.events ev on ev.id = a.event_id
+                      where a.id = o.assignment_id and a.status = 'assigned' and not public.event_is_over(ev.date));
   get diagnostics m = row_count;
   return n + m;
 end;

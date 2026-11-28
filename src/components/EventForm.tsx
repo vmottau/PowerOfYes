@@ -146,7 +146,7 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
           <input id="ev-place" value={f.place} onChange={(e) => set({ place: e.target.value })} placeholder="Parish hall" /></div>
       </div>
       {!jobs && <div className="row">
-        <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
+        <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”. Once it’s full, volunteers can join a waitlist.</Tip></label>
           <input id="ev-needed" type="number" min={0} inputMode="numeric" value={f.needed ?? ""} placeholder="Optional"
             onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>
         <div className="field"><label htmlFor="ev-hours">Service hours <Tip>For students who need volunteer hours (Confirmation, National Honor Society, school). Everyone marked Attended earns this many hours. Leave it empty to count from the time.</Tip></label>

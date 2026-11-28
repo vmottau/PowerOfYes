@@ -27,7 +27,7 @@ export const FIRST_STEPS: Record<HelpRole, { title: string; steps: ReactNode[] }
     steps: [
       <><b>Home</b> shows what needs you today: open spots, people who backed out, and calls that are due.</>,
       <><b>Volunteers</b> is the card box, searchable. Click an area like Pierogies to see everyone who ticked it.</>,
-      <><b>Events &amp; projects</b> is where you make an event, put people on it, and afterwards mark who came.</>,
+      <><b>Events &amp; projects</b> is where you make an event (one-time, weekly, or a big one with jobs and shifts), put people on it, and afterwards mark who came. That attendance also adds up students' <b>Service hours</b>.</>,
     ],
   },
   admin: {

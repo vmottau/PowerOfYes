@@ -327,6 +327,87 @@ select pg_temp.expect((select my_place from open_events((select id from churches
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 insert into assignments (church_id, event_id, volunteer_id) select w.church_id, w.event_id, w.volunteer_id from waitlist w;
 select pg_temp.expect((select count(*) from waitlist) = 0, 'putting someone on the roster takes them off the waitlist');
+
+-- Jobs and shifts: the coordinator sets up a picnic with a raffle job in two shifts and a cleanup job
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into events (church_id, name, date, place, notes)
+  select id, 'Church picnic', current_date + 30, 'Parish grounds', 'Wear your parish T-shirt.' from churches where slug = 'st-one';
+insert into events (church_id, parent_id, name, time, needed, sort, date, place, open_signup)
+  select church_id, id, 'Raffle tickets', '12-3', 1, 1, current_date + 99, 'Somewhere else', true from events where name = 'Church picnic';
+insert into events (church_id, parent_id, name, time, needed, sort, notes)
+  select church_id, id, 'Raffle tickets', '3-6', 1, 2, 'Cash box is in the office.' from events where name = 'Church picnic';
+insert into events (church_id, parent_id, name, time, needed, sort)
+  select church_id, id, 'Cleanup', '6-9', null, 3 from events where name = 'Church picnic';
+select pg_temp.expect((select bool_and(s.date = p.date and s.place = p.place and not s.open_signup) from events s join events p on p.id = s.parent_id),
+  'a shift always has its big event''s date, place and sign-up');
+do $$ begin
+  begin
+    insert into events (church_id, parent_id, name) select church_id, id, 'Sub-shift' from events where name = 'Cleanup';
+    raise exception 'FAIL: a shift got shifts of its own';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin
+    insert into events (church_id, parent_id, name)
+      select (select id from churches where slug = 'st-two'), id, 'Other church shift' from events where name = 'Church picnic';
+    raise exception 'FAIL: a shift was added under another church''s event';
+  exception when raise_exception or insufficient_privilege or foreign_key_violation then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+update events set parent_id = null where name = 'Cleanup';
+select pg_temp.expect((select parent_id is not null from events where name = 'Cleanup'), 'a shift can''t be moved out of its event');
+-- opening the picnic for sign-up opens every shift
+update events set open_signup = true where name = 'Church picnic';
+select pg_temp.expect((select bool_and(open_signup) from events where parent_id is not null), 'opening the big event opens its shifts');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect((select count(*) from open_events((select id from churches where slug = 'st-one')) where name = 'Church picnic') = 0,
+  'volunteers sign up for shifts, not the big event itself');
+select pg_temp.expect((select count(*) from open_events((select id from churches where slug = 'st-one')) where parent_name = 'Church picnic') = 3,
+  'volunteers see every shift, with the big event''s name');
+do $$ begin
+  begin perform sign_up_for_event((select id from events where name = 'Church picnic'));
+    raise exception 'FAIL: signed up for a big event with shifts';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select sign_up_for_event((select id from open_events((select id from churches where slug = 'st-one')) where time = '12-3'));
+select sign_up_for_event((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Cleanup'));
+select pg_temp.expect((select count(*) from assignments a join events e on e.id = a.event_id where e.parent_id is not null) = 2,
+  'one volunteer can take two shifts of the same event');
+select pg_temp.expect((select count(*) from events where name = 'Church picnic') = 1, 'a volunteer on a shift can see the big event');
+select pg_temp.expect((select count(*) from events where parent_id is not null) = 2, 'but only the shifts they''re on');
+-- the 12-3 shift is full, so the next volunteer waits for it while the 3-6 shift is still open
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.expect((select taken = 1 and needed = 1 from open_events((select id from churches where slug = 'st-one')) where time = '12-3'), 'each shift counts its own spots');
+select pg_temp.expect((select taken = 0 from open_events((select id from churches where slug = 'st-one')) where time = '3-6'), 'another shift of the same job is still open');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where time = '12-3')) = 'waitlisted',
+  'a full shift has its own waitlist');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select cant_make_it((select a.id from assignments a join events e on e.id = a.event_id where e.time = '12-3'), '');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect((select v.name from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.time = '12-3' and a.status = 'assigned') = 'Vol Three', 'a spot freed on a shift goes to that shift''s waitlist');
+-- copying the picnic to next year copies its jobs and shifts, without anyone on them
+select pg_temp.expect(copy_event((select id from events where name = 'Church picnic'), current_date + 395, 'Church picnic next year') is not null, 'a coordinator copies an event');
+select pg_temp.expect((select count(*) from events s join events p on p.id = s.parent_id
+  where p.name = 'Church picnic next year' and s.date = current_date + 395 and not s.open_signup) = 3, 'the copy has every shift, on the new date, with sign-up closed');
+select pg_temp.expect((select count(*) from assignments a join events s on s.id = a.event_id join events p on p.id = s.parent_id
+  where p.name = 'Church picnic next year') = 0, 'nobody is on the copy''s shifts');
+select pg_temp.expect((select string_agg(s.name || ' ' || s.time || ' ' || coalesce(s.needed::text, '-'), ', ' order by s.sort) from events s join events p on p.id = s.parent_id
+  where p.name = 'Church picnic next year') = 'Raffle tickets 12-3 1, Raffle tickets 3-6 1, Cleanup 6-9 -', 'the copy keeps each shift''s job, hours and spots');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+do $$ begin
+  begin perform copy_event((select id from events where name = 'Church picnic'), current_date + 400);
+    raise exception 'FAIL: a volunteer copied an event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$ begin
+  begin perform copy_event((select id from events where name = 'Church picnic' limit 1), current_date + 400);
+    raise exception 'FAIL: another church copied this church''s event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+-- deleting the big event deletes its shifts and their rosters
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+delete from events where name in ('Church picnic', 'Church picnic next year');
+select pg_temp.expect((select count(*) from events where parent_id is not null) = 0, 'deleting an event deletes its shifts');
+
 -- tidy up so the checks below see the same data as before
 reset role;
 delete from followups where note like '%Open fish fry%';

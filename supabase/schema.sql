@@ -181,6 +181,20 @@ create index if not exists waitlist_volunteer_idx on public.waitlist (volunteer_
 -- When the volunteer was moved up from the waitlist onto the roster (null if they weren't).
 alter table public.assignments add column if not exists from_waitlist_at timestamptz;
 
+-- Added for jobs and shifts. A big event (say the church picnic) can hold jobs (Raffle tickets, BBQ booth,
+-- Cleanup), and each job one or more time shifts (12-3, 3-6, 6-9). Each shift is stored as an event of
+-- its own whose parent_id is the big event: name is the job, time is the shift's hours, needed is its
+-- number of spots. So every shift has its own roster, sign-up, waitlist, "can't make it" and reminders.
+-- A shift always has its big event's date, place, area and "open for sign-up" (see inherit_from_parent).
+-- Events without shifts work as before, with one list of volunteers.
+alter table public.events add column if not exists parent_id uuid;
+-- the order shifts are listed in on the big event's page
+alter table public.events add column if not exists sort int not null default 0;
+alter table public.events drop constraint if exists events_parent_fk;
+alter table public.events add constraint events_parent_fk
+  foreign key (parent_id, church_id) references public.events (id, church_id) on delete cascade;
+create index if not exists events_parent_idx on public.events (parent_id);
+
 -- ---------------------------------------------------------------------------
 -- Role helpers (security definer so the rules can read memberships without recursion)
 -- ---------------------------------------------------------------------------
@@ -403,6 +417,68 @@ begin
   end loop;
 end $$;
 
+-- Jobs and shifts: a shift always has its big event's date, place, area and "open for sign-up",
+-- and never moves to another big event. Shifts can't have shifts of their own.
+create or replace function public.inherit_from_parent() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare p public.events;
+begin
+  if tg_op = 'UPDATE' then new.parent_id := old.parent_id; end if;
+  if new.parent_id is null then return new; end if;
+  select * into p from public.events where id = new.parent_id and church_id = new.church_id;
+  if p.id is null then raise exception 'That event could not be found'; end if;
+  if p.parent_id is not null then raise exception 'A shift can''t have shifts of its own'; end if;
+  new.date := p.date;
+  new.place := p.place;
+  new.area := p.area;
+  new.open_signup := p.open_signup;
+  return new;
+end;
+$$;
+drop trigger if exists events_inherit on public.events;
+create trigger events_inherit before insert or update on public.events
+  for each row execute function public.inherit_from_parent();
+
+-- When the big event's date, place, area or sign-up changes, its shifts change with it
+-- (the events_inherit trigger copies the new values onto each shift, and events_backfill then fills
+-- any shift that just opened for sign-up from its waitlist).
+create or replace function public.events_sync_shifts() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.parent_id is null
+     and (new.date, new.place, new.area, new.open_signup) is distinct from (old.date, old.place, old.area, old.open_signup) then
+    update public.events set updated_at = now() where parent_id = new.id;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists events_sync_shifts on public.events;
+create trigger events_sync_shifts after update on public.events
+  for each row execute function public.events_sync_shifts();
+
+-- An event's name as volunteers and emails see it: "Church picnic: Raffle tickets" for a shift.
+create or replace function public.event_title(ev public.events) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select p.name || ': ' from public.events p where p.id = ev.parent_id and p.church_id = ev.church_id), '') || ev.name
+$$;
+revoke execute on function public.event_title(public.events) from public, anon, authenticated;
+
+-- An event's notes for volunteers, with the big event's notes first for a shift (null if there are none).
+create or replace function public.event_notes(ev public.events) returns text
+language sql stable security definer set search_path = public as $$
+  select nullif(concat_ws(E'\n',
+           (select nullif(trim(p.notes), '') from public.events p where p.id = ev.parent_id and p.church_id = ev.church_id),
+           nullif(trim(ev.notes), '')), '')
+$$;
+revoke execute on function public.event_notes(public.events) from public, anon, authenticated;
+
+-- True when the current user's volunteer card is on one of this big event's shifts (so they can see it).
+create or replace function public.has_my_shift(e uuid, c uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.events s join public.assignments a on a.event_id = s.id
+                  where s.parent_id = e and s.church_id = c and a.volunteer_id = public.my_volunteer_id(c))
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Functions the app calls
 -- ---------------------------------------------------------------------------
@@ -492,7 +568,7 @@ $$;
 -- If someone is on the event's waitlist, they get the spot instead, and no follow-up is needed.
 create or replace function public.cant_make_it(assignment uuid, reason text default '') returns void
 language plpgsql security definer set search_path = public as $$
-declare a record; ev record; v record; r text := left(trim(coalesce(reason, '')), 500); owner uuid;
+declare a record; ev public.events; v record; r text := left(trim(coalesce(reason, '')), 500); owner uuid;
 begin
   -- lock the event first, then the assignment (the same order as sign_up_for_event, so the two can't deadlock)
   select * into ev from public.events where id = (select event_id from public.assignments where id = assignment) for update;
@@ -509,7 +585,7 @@ begin
   owner := case when public.church_role_of(ev.created_by, a.church_id) in ('coordinator', 'admin') then ev.created_by end;
   insert into public.followups (church_id, volunteer_id, assignment_id, note, due, assigned_to)
   values (a.church_id, a.volunteer_id, a.id,
-          'Can''t make it to ' || ev.name || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', '')
+          'Can''t make it to ' || public.event_title(ev) || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', '')
             || '. Find someone to fill the spot.' || case when r <> '' then ' They said: "' || r || '"' else '' end,
           current_date, owner);
 end;
@@ -570,21 +646,26 @@ create trigger assignments_cant_cleared before update on public.assignments
 drop function if exists public.open_events(uuid);
 create function public.open_events(c uuid)
 returns table (id uuid, name text, date date, "time" text, place text, area text, needed int, notes text,
-               open_signup boolean, taken int, waiting int, my_place int)
+               open_signup boolean, taken int, waiting int, my_place int,
+               parent_id uuid, sort int, parent_name text, parent_notes text)
 language sql stable security definer set search_path = public as $$
   select e.id, e.name, e.date, e.time, e.place, e.area, e.needed, e.notes, e.open_signup,
          (select count(*)::int from public.assignments t where t.event_id = e.id and t.status <> 'cant_make_it'),
          (select count(*)::int from public.waitlist w where w.event_id = e.id),
          (select 1 + (select count(*)::int from public.waitlist w
                        where w.event_id = e.id and (w.created_at, w.id) < (m.created_at, m.id))
-            from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id)
+            from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id),
+         e.parent_id, e.sort, p.name, p.notes
     from public.events e
+    left join public.events p on p.id = e.parent_id
     join public.volunteers v on v.church_id = e.church_id and v.user_id = auth.uid()
    where e.church_id = c and public.church_role(c) is not null and not public.event_is_over(e.date)
      and ((e.open_signup and (e.area is null or e.area = any (v.ministries)))
           or exists (select 1 from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id))
      and not exists (select 1 from public.assignments a where a.event_id = e.id and a.volunteer_id = v.id)
-   order by e.date nulls last, e.name
+     -- a big event with shifts is signed up for one shift at a time
+     and not exists (select 1 from public.events k where k.parent_id = e.id)
+   order by e.date nulls last, coalesce(p.name, e.name), e.parent_id, e.sort, e.name
 $$;
 
 -- The checks for signing up or joining a waitlist. Returns the volunteer's card id.
@@ -596,6 +677,9 @@ begin
   me := public.my_volunteer_id(ev.church_id);
   if me is null then raise exception 'Please fill in your volunteer card first'; end if;
   if not ev.open_signup then raise exception 'This event isn''t open for sign-up'; end if;
+  if exists (select 1 from public.events s where s.parent_id = ev.id) then
+    raise exception 'Please pick one of this event''s shifts to sign up for';
+  end if;
   if public.event_is_over(ev.date) then raise exception 'This event has already happened'; end if;
   if ev.area is not null and not exists (select 1 from public.volunteers where id = me and ev.area = any (ministries)) then
     raise exception 'This event is for people who checked %. Add it to your card to sign up.',
@@ -732,6 +816,27 @@ drop trigger if exists events_backfill on public.events;
 create trigger events_backfill after update on public.events
   for each row execute function public.events_waitlist();
 
+-- Coordinator: copy an event to a new date, with all its jobs and shifts (say, next year's picnic).
+-- Nobody is on the copy's rosters, and sign-up starts closed so it can be checked first.
+-- Runs with the caller's own access rules, so only staff of that church can copy its events.
+create or replace function public.copy_event(source uuid, new_date date, new_name text default null) returns uuid
+language plpgsql set search_path = public as $$
+declare ev public.events; new_id uuid;
+begin
+  select * into ev from public.events where id = source;
+  if ev.id is null or not public.is_staff(ev.church_id) then raise exception 'That event could not be found'; end if;
+  if ev.parent_id is not null then raise exception 'Copy the whole event, not one of its shifts'; end if;
+  insert into public.events (church_id, name, date, time, place, area, needed, notes, open_signup)
+  values (ev.church_id, coalesce(nullif(trim(new_name), ''), ev.name), new_date, ev.time, ev.place, ev.area, ev.needed, ev.notes, false)
+  returning id into new_id;
+  insert into public.events (church_id, parent_id, name, time, needed, notes, sort)
+  select s.church_id, new_id, s.name, s.time, s.needed, s.notes, s.sort from public.events s where s.parent_id = ev.id;
+  return new_id;
+end;
+$$;
+revoke execute on function public.copy_event(uuid, date, text) from public, anon;
+grant execute on function public.copy_event(uuid, date, text) to authenticated;
+
 -- Someone else's role at a church (for the functions above; not callable by the app).
 create or replace function public.church_role_of(u uuid, c uuid) returns text
 language sql stable security definer set search_path = public as $$
@@ -862,7 +967,9 @@ create policy "events: read" on public.events
   for select to authenticated using (
     public.is_staff(church_id)
     or exists (select 1 from public.assignments a
-                where a.event_id = events.id and a.volunteer_id = public.my_volunteer_id(events.church_id)));
+                where a.event_id = events.id and a.volunteer_id = public.my_volunteer_id(events.church_id))
+    -- the big event that a volunteer's shift belongs to
+    or public.has_my_shift(events.id, events.church_id));
 drop policy if exists "events: staff write" on public.events;
 create policy "events: staff write" on public.events
   for all to authenticated using (public.is_staff(church_id)) with check (public.is_staff(church_id));
@@ -951,11 +1058,11 @@ $$;
 -- The event's details as lines of an email.
 create or replace function public.email_event_lines(ev public.events) returns text
 language sql stable as $$
-  select ev.name
+  select public.event_title(ev)
     || E'\nWhen: ' || coalesce(public.email_date(ev.date), 'date to be announced')
                    || case when trim(ev.time) <> '' then ', ' || trim(ev.time) else '' end
     || case when trim(ev.place) <> '' then E'\nWhere: ' || trim(ev.place) else '' end
-    || case when trim(ev.notes) <> '' then E'\nNotes: ' || trim(ev.notes) else '' end
+    || coalesce(E'\nNotes: ' || public.event_notes(ev), '')
 $$;
 
 create or replace function public.email_church_link(c public.churches) returns text
@@ -976,7 +1083,7 @@ language sql stable security definer set search_path = public as $$
          lower(trim(v.email)),
          case when public.church_role_of(ev.created_by, a.church_id) in ('coordinator', 'admin')
               then coalesce((select p.email from public.profiles p where p.id = ev.created_by), '') else '' end,
-         'Reminder: ' || ev.name || ' on ' || public.email_date(ev.date),
+         'Reminder: ' || public.event_title(ev) || ' on ' || public.email_date(ev.date),
          'Hi ' || split_part(trim(v.name), ' ', 1) || E',\n\n'
            || E'Thank you for volunteering! This is a reminder that you''re signed up for:\n\n'
            || public.email_event_lines(ev) || E'\n\n'
@@ -1035,7 +1142,7 @@ begin
            'cant:' || new.id || ':' || coalesce(new.cant_at, now()) || ':' || r.email,
            r.email,
            case when public.email_ok(v.email) then lower(trim(v.email)) else '' end,
-           v.name || ' can''t make it to ' || ev.name || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', ''),
+           v.name || ' can''t make it to ' || public.event_title(ev) || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', ''),
            v.name || E' let us know they can''t make it to:\n\n'
              || public.email_event_lines(ev) || E'\n\n'
              || case when trim(new.cant_reason) <> '' then 'They said: "' || trim(new.cant_reason) || E'"\n\n' else '' end
@@ -1080,7 +1187,7 @@ begin
             lower(trim(v.email)),
             case when public.church_role_of(ev.created_by, new.church_id) in ('coordinator', 'admin')
                  then coalesce((select p.email from public.profiles p where p.id = ev.created_by), '') else '' end,
-            'A spot opened up for you: ' || ev.name || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', ''),
+            'A spot opened up for you: ' || public.event_title(ev) || coalesce(' (' || to_char(ev.date, 'FMMon FMDD') || ')', ''),
             'Hi ' || split_part(trim(v.name), ' ', 1) || E',\n\n'
               || E'Good news! A spot opened up, so you''ve been moved from the waitlist onto the schedule for:\n\n'
               || public.email_event_lines(ev) || E'\n\n'

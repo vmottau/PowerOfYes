@@ -165,6 +165,52 @@ await p.click("text=Save my card");
 await p.waitForSelector(".openev:has-text('Movie night setup')");
 ok(await p.isVisible(".openev:has-text('Movie night setup') >> text=All spots are taken") && !(await p.isVisible(".openev:has-text('Movie night setup') >> text=Sign me up")),
   "a full event shows as full, with no sign-up button");
+
+// 3c. Waitlist: the late volunteer joins it, and moves up when a spot opens
+await p.click(".openev:has-text('Movie night setup') >> text=Join the waitlist");
+await p.waitForSelector(".openev:has-text('Movie night setup') .pill.waitlist");
+ok(await p.isVisible(".openev:has-text('Movie night setup') >> text=next in line"), "a volunteer can join a full event's waitlist and sees their place in line");
+await shot("3c-waitlist");
+await signOut();
+await signIn("coordinator@example.org");
+await go("Events");
+await p.click("a.ev:has-text('Movie night setup')");
+await p.waitForSelector(".waitlist-list .rrow.wait:has-text('Late Volunteer')");
+ok(await p.isVisible(".tally:has-text('Waitlist')"), "the coordinator sees the waitlist under the roster");
+await shot("3d-roster-waitlist");
+await signOut();
+await signIn("newbie@example.org");
+await p.click(".myev:has-text('Movie night setup') >> button:has-text(\"Can't make it\")");
+await p.click("dialog >> text=Let them know");
+await p.waitForSelector(".myev:has-text('Movie night setup') .pill.s-cant_make_it");
+await signOut();
+await signIn("late@example.org");
+await p.waitForSelector(".myev:not(.openev):has-text('Movie night setup') .pill.waitlist:has-text('From the waitlist')");
+ok(!(await p.isVisible(".openev:has-text('Movie night setup')")), "when someone can't make it, the first person on the waitlist is put on the schedule");
+await signOut();
+await signIn("coordinator@example.org");
+await go("Events");
+await p.click("a.ev:has-text('Movie night setup')");
+await p.waitForSelector(".roster .rrow:has-text('Late Volunteer') .badge:has-text('Moved up from waitlist')");
+ok(!(await p.isVisible(".waitlist-list")), "the roster shows who moved up, and the waitlist is empty");
+await go("Manage");
+await p.click("button[role=tab]:has-text('Emails')");
+await p.waitForSelector("#email-log td:has-text('A spot opened up for you: Example: Movie night setup')");
+ok(true, "the person moved up gets a 'spot opened up' email");
+await go("Home");
+await p.waitForSelector(".tile:has-text('Follow-ups due')");
+ok(!(await p.isVisible(".panel.alert .cantrow:has-text('Movie night setup')")), "a spot the waitlist filled isn't on the coordinator's 'Can't make it' list");
+await signOut();
+// a third volunteer joins and then leaves the waitlist
+await signIn("third@example.org", "st-example");
+await p.waitForSelector("text=Fill in your volunteer card");
+await p.fill("#me-name", "Third Volunteer"); await p.check("#me-m-movie-night");
+await p.click("text=Save my card");
+await p.click(".openev:has-text('Movie night setup') >> text=Join the waitlist");
+await p.waitForSelector(".openev:has-text('Movie night setup') .pill.waitlist");
+await p.click(".openev:has-text('Movie night setup') >> text=Leave the waitlist");
+await p.waitForSelector(".openev:has-text('Movie night setup') >> text=Join the waitlist");
+ok(true, "a volunteer can leave the waitlist");
 await signOut();
 
 // 4. Volunteer sees their assignment

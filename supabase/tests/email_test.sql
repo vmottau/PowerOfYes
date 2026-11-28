@@ -165,6 +165,38 @@ select pg_temp.expect((select body from email_outbox where subject like 'Bob Nom
 select pg_temp.expect((select body from email_outbox where subject like 'Bob Nomail%') not like '%Replying%', 'no promise that replies reach someone without an email');
 select pg_temp.expect((select body from email_outbox where subject like 'Cara Online%' order by created_at desc limit 1) like '%Replying to this email goes to them.%', 'with an email, replies do reach them');
 
+-- waitlist: when a spot opens, the next person in line is moved up and emailed
+delete from email_outbox;
+insert into events (church_id, name, date, time, open_signup, needed, created_by)
+  select id, 'Car wash', current_date + 3, '10:00 am', true, 1, '00000000-0000-0000-0000-0000000000e2' from churches where slug = 'st-mail';
+insert into assignments (church_id, event_id, volunteer_id)
+  select e.church_id, e.id, v.id from events e join volunteers v on v.church_id = e.church_id where e.name = 'Car wash' and v.name = 'Ann Able';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e4');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from church_by_slug('st-mail'))) where name = 'Car wash')) = 'waitlisted', 'Cara joins the car wash waitlist');
+reset role;
+select pg_temp.expect((select count(*) from email_outbox where kind = 'waitlist') = 0, 'no email just for joining the waitlist');
+update assignments set status = 'cant_make_it', cant_at = now()
+ where volunteer_id = (select id from volunteers where name = 'Ann Able') and event_id = (select id from events where name = 'Car wash');
+select pg_temp.expect((select count(*) from email_outbox where kind = 'waitlist') = 1, 'the person moved up gets one email');
+select pg_temp.expect((select to_email from email_outbox where kind = 'waitlist') = 'cara@example.org', 'it goes to them');
+select pg_temp.expect((select reply_to from email_outbox where kind = 'waitlist') = 'coord-e@example.org', 'replies go to the event''s coordinator');
+select pg_temp.expect((select subject from email_outbox where kind = 'waitlist') = 'A spot opened up for you: Car wash (' || to_char(current_date + 3, 'FMMon FMDD') || ')', 'subject says a spot opened up');
+select pg_temp.expect((select body from email_outbox where kind = 'waitlist')
+  like E'Hi Cara,%moved from the waitlist onto the schedule%Car wash\nWhen: %, 10:00 am%Can''t make it%https://example.org/app/#/c/st-mail%St. Mail''s Parish', 'body has the details and the church link');
+select pg_temp.expect((select body from email_outbox where kind = 'cant_make_it' and subject like 'Ann Able%') like '%Their spot went to Cara Online, who was next on the waitlist.%',
+  'the coordinator''s alert says who got the spot');
+-- moved up, then can't make it after all: the unsent email isn't sent
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e4');
+select cant_make_it((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Car wash' and a.volunteer_id = my_volunteer_id(a.church_id)), '');
+reset role;
+select pg_temp.expect((select body from email_outbox where kind = 'cant_make_it' and subject like 'Cara Online%Car wash%') like '%Their spot is open again%',
+  'with no one waiting, the alert says the spot is open');
+select send_queued_emails(0);
+select pg_temp.expect((select status from email_outbox where kind = 'waitlist') = 'cancelled', 'a "spot opened up" email for someone no longer on the event is not sent');
+delete from events where name = 'Car wash';
+
 -- who can see the outbox
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2');

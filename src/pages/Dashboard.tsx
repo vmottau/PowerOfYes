@@ -27,6 +27,8 @@ export function Dashboard() {
   const volById = new Map(vols.map((v) => [v.id, v]));
   const cantGo = asg
     .filter((a) => a.status === "cant_make_it" && evById.has(a.event_id) && volById.has(a.volunteer_id) && !isPast(evById.get(a.event_id)!.date))
+    // the waitlist already filled their spot: nothing to do
+    .filter((a) => !asg.some((b) => b.event_id === a.event_id && b.status !== "cant_make_it" && b.from_waitlist_at && a.cant_at && b.from_waitlist_at >= a.cant_at))
     .map((a) => ({ a, e: evById.get(a.event_id)!, v: volById.get(a.volunteer_id)! }))
     .sort((x, y) => (x.e.date ?? "9999").localeCompare(y.e.date ?? "9999"));
   const needPeople = upcoming.filter((e) => e.needed && rosterSize(e.id) < e.needed);

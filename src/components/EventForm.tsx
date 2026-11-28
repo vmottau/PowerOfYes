@@ -7,17 +7,25 @@ import { Tip } from "./Tip";
 interface Props {
   event: ChurchEvent | null;
   defaultArea?: string | null;
-  onSaved: (ev: ChurchEvent) => void;
+  /** withJobs: the coordinator chose "Jobs and time shifts", so the event's page should start with adding a job. */
+  onSaved: (ev: ChurchEvent, withJobs?: boolean) => void;
   onCancel: () => void;
   onDeleted?: () => void;
+  /** True when the event already has jobs and shifts (each shift then has its own number of spots). */
+  hasShifts?: boolean;
+  /** Leave out the "Jobs and time shifts" choice (when the new event's roster is filled right away). */
+  simpleOnly?: boolean;
 }
 
-export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted }: Props) {
+export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, hasShifts, simpleOnly }: Props) {
   const api = useApi();
   const { ministries } = useAppState();
   const [f, setF] = useState<EventInput>(event
     ? { name: event.name, date: event.date, time: event.time, place: event.place, area: event.area, needed: event.needed, notes: event.notes, open_signup: !!event.open_signup }
     : { name: "", date: null, time: "", place: "", area: defaultArea ?? null, needed: null, notes: "", open_signup: false });
+  // a new event: one list of volunteers, or jobs and time shifts (added on the event's page after saving)
+  const [kind, setKind] = useState<"simple" | "jobs">(hasShifts ? "jobs" : "simple");
+  const jobs = kind === "jobs";
   const [warn, setWarn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -27,13 +35,22 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted }: 
     e.preventDefault();
     if (!f.name.trim()) { setWarn("Give the event or project a name."); return; }
     setBusy(true);
-    try { onSaved(await api.saveEvent({ ...f, name: f.name.trim() }, event?.id)); }
+    try { onSaved(await api.saveEvent({ ...f, name: f.name.trim(), needed: jobs ? null : f.needed }, event?.id), jobs); }
     catch (err) { setWarn(errText(err)); setBusy(false); }
   }
 
   return (
     <form onSubmit={submit} noValidate>
       <h2 id="ev-dlg-title">{event ? "Edit event" : "New event or project"}</h2>
+      {!event && !simpleOnly && (
+        <fieldset className="field evkind">
+          <legend>How will volunteers help?</legend>
+          <label className="inline"><input type="radio" name="ev-kind" id="ev-kind-simple" checked={!jobs} onChange={() => setKind("simple")} />
+            <span><b>One list of volunteers</b><small>Everyone does the same thing, like a pancake breakfast crew.</small></span></label>
+          <label className="inline"><input type="radio" name="ev-kind" id="ev-kind-jobs" checked={jobs} onChange={() => setKind("jobs")} />
+            <span><b>Jobs and time shifts</b><small>A big event like the church picnic: raffle tickets 12–3, 3–6 and 6–9, BBQ booth, cleanup. You'll add the jobs next.</small></span></label>
+        </fieldset>
+      )}
       <div className="field"><label htmlFor="ev-name">Name</label>
         <input id="ev-name" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Fall pierogi batch" /></div>
       <div className="row">
@@ -52,26 +69,29 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted }: 
         <div className="field"><label htmlFor="ev-place">Where</label>
           <input id="ev-place" value={f.place} onChange={(e) => set({ place: e.target.value })} placeholder="Parish hall" /></div>
       </div>
-      <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
+      {!jobs && <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
         <input id="ev-needed" type="number" min={0} inputMode="numeric" value={f.needed ?? ""} placeholder="Optional"
-          onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>
+          onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>}
       <div className="field signupopt">
         <label className="inline" htmlFor="ev-open">
           <input id="ev-open" type="checkbox" checked={f.open_signup} onChange={(e) => set({ open_signup: e.target.checked })} />
           Open for sign-up
         </label>
-        <p className="hint">{f.open_signup
+        <p className="hint">{jobs ? (f.open_signup
+          ? `${f.area ? `Volunteers who checked ${ministries.find((m) => m.id === f.area)?.label ?? "this area"}` : "Every volunteer"} will see the shifts on their page and can sign themselves up for any shift that still has room.`
+          : "Tick this to let volunteers pick their own shifts on their page. It applies to every shift.")
+          : f.open_signup
           ? `${f.area ? `Volunteers who checked ${ministries.find((m) => m.id === f.area)?.label ?? "this area"}` : "Every volunteer"} will see this on their page and can sign themselves up${f.needed ? ` until all ${f.needed} spots are taken` : ". Set “Volunteers needed” to cap the number of spots"}.`
           : "Tick this to let volunteers sign themselves up on their page, instead of assigning everyone yourself."}</p>
       </div>
       <div className="field"><label htmlFor="ev-notes">Notes for volunteers</label>
-        <textarea id="ev-notes" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="What to bring, who's in charge. Assigned volunteers see this." /></div>
+        <textarea id="ev-notes" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder={jobs ? "Where to check in, who's in charge. Everyone on a shift sees this." : "What to bring, who's in charge. Assigned volunteers see this."} /></div>
       {warn && <p className="warn">{warn}</p>}
       <div className="formfoot">
         <div>
           {event && onDeleted && !confirmDel && <button className="btn danger" type="button" onClick={() => setConfirmDel(true)}>Delete</button>}
           {event && onDeleted && confirmDel && (
-            <div className="confirmdel">Delete this event and its roster?
+            <div className="confirmdel">{hasShifts ? "Delete this event, all its shifts and their rosters?" : "Delete this event and its roster?"}
               <button className="btn danger" type="button" onClick={async () => { try { await api.deleteEvent(event.id); onDeleted(); } catch (err) { setWarn(errText(err)); } }}>Yes, delete</button>
               <button className="btn" type="button" onClick={() => setConfirmDel(false)}>Keep</button>
             </div>

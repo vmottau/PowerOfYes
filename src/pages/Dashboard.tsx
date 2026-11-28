@@ -6,6 +6,7 @@ import { errText, useLoad, useToast } from "../lib/hooks";
 import { useBranding } from "../lib/branding";
 import { FollowupRow } from "./Followups";
 import { Tip } from "../components/Tip";
+import { eventTitle } from "../lib/shifts";
 
 export function Dashboard() {
   const api = useApi();
@@ -21,7 +22,9 @@ export function Dashboard() {
   const { vols, events, asg, fus, staff } = data.data;
   const today = todayISO();
   const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString();
-  const upcoming = events.filter((e) => !isPast(e.date)).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  // every upcoming event and shift, for "Still need volunteers"; the tile counts big events once
+  const upcomingAll = events.filter((e) => !isPast(e.date)).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || (a.sort ?? 0) - (b.sort ?? 0));
+  const upcoming = upcomingAll.filter((e) => !e.parent_id);
   const rosterSize = (id: string) => asg.filter((a) => a.event_id === id && a.status !== "cant_make_it").length;
   const evById = new Map(events.map((e) => [e.id, e]));
   const volById = new Map(vols.map((v) => [v.id, v]));
@@ -31,7 +34,7 @@ export function Dashboard() {
     .filter((a) => !asg.some((b) => b.event_id === a.event_id && b.status !== "cant_make_it" && b.from_waitlist_at && a.cant_at && b.from_waitlist_at >= a.cant_at))
     .map((a) => ({ a, e: evById.get(a.event_id)!, v: volById.get(a.volunteer_id)! }))
     .sort((x, y) => (x.e.date ?? "9999").localeCompare(y.e.date ?? "9999"));
-  const needPeople = upcoming.filter((e) => e.needed && rosterSize(e.id) < e.needed);
+  const needPeople = upcomingAll.filter((e) => e.needed && rosterSize(e.id) < e.needed);
   const dueFus = fus.filter((f) => !f.done && (!f.due || f.due <= today)).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
   const newVols = vols.filter((v) => v.created_at >= monthAgo).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const label = (id: string | null) => ministries.find((m) => m.id === id)?.label;
@@ -54,7 +57,7 @@ export function Dashboard() {
             return (
               <Link key={a.id} to={`/events/${e.id}`} className="mini cantrow">
                 <div className="date"><small>{d.mon}</small><b>{d.day}</b></div>
-                <div className="minw0"><b>{v.name}</b><span>{e.name}{a.cant_reason ? ` · “${a.cant_reason}”` : ""}</span></div>
+                <div className="minw0"><b>{v.name}</b><span>{eventTitle(e, evById)}{e.parent_id && e.time ? `, ${e.time}` : ""}{a.cant_reason ? ` · “${a.cant_reason}”` : ""}</span></div>
                 <span className="pill s-cant_make_it">Can't make it</span>
               </Link>
             );
@@ -70,7 +73,7 @@ export function Dashboard() {
             return (
               <Link key={e.id} to={`/events/${e.id}`} className="mini">
                 <div className="date"><small>{d.mon}</small><b>{d.day}</b></div>
-                <div className="minw0"><b>{e.name}</b><span>{[label(e.area), e.time].filter(Boolean).join(" · ")}</span></div>
+                <div className="minw0"><b>{eventTitle(e, evById)}</b><span>{[label(e.area), e.time].filter(Boolean).join(" · ")}</span></div>
                 <div className="need"><div className="bar"><i style={{ width: `${Math.min(100, (have / e.needed!) * 100)}%` }} /></div><span>{have} of {e.needed}</span></div>
               </Link>
             );

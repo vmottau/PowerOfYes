@@ -37,15 +37,15 @@ export function hoursFromTime(text: string): number | null {
   if (!m) return null;
   const a = clock(m[1]), b = clock(m[2]);
   if (!a || !b) return null;
-  let start = a.min, end = b.min;
-  // "10–2 pm", "9–11 am": the start takes the end's am/pm unless that puts it after the end
-  if (!a.mer && b.mer && start < 12 * 60) {
-    if (b.mer === "pm" && start + 12 * 60 < end) start += 12 * 60;
+  // A side written without am/pm ("12–3", "9–1", "11–1 am") could be either; take the reading that gives
+  // the shortest stretch of time. Both sides with am/pm: a later end, or overnight ("10 pm – 2 am").
+  const DAY = 24 * 60, HALF = 12 * 60;
+  const opts = (c: { min: number; mer: string | null }) => c.mer ? [c.min] : [c.min % HALF, (c.min % HALF) + HALF];
+  let mins = Infinity;
+  for (const s of opts(a)) for (const e of opts(b)) {
+    const d = (((e - s) % DAY) + DAY) % DAY;
+    if (d > 0 && d < mins) mins = d;
   }
-  // "11 am – 1": the end is in the afternoon
-  if (a.mer && !b.mer && end < start && end + 12 * 60 > start) end += 12 * 60;
-  let mins = end - start;
-  if (mins <= 0) mins += a.mer || b.mer ? 24 * 60 : 12 * 60; // "12–3" is noon to 3; "10 pm – 2 am" runs overnight
   if (mins <= 0 || mins > 16 * 60) return null;
   return Math.round(mins / 15) / 4;
 }
@@ -73,11 +73,14 @@ export interface ServiceLine {
 /** Events this volunteer attended between from and to (inclusive, either may be ""), oldest first. */
 export function serviceLines(volunteerId: string, asg: Assignment[], events: ChurchEvent[] | Map<string, ChurchEvent>, from = "", to = ""): ServiceLine[] {
   const byId = events instanceof Map ? events : new Map(events.map((e) => [e.id, e]));
+  const bigEvents = new Set([...byId.values()].map((e) => e.parent_id).filter((x): x is string => !!x));
   const lines: ServiceLine[] = [];
   for (const a of asg) {
     if (a.volunteer_id !== volunteerId || a.status !== "attended") continue;
     const ev = byId.get(a.event_id);
     if (!ev || !inRange(ev.date, from, to)) continue;
+    // a big event with jobs and shifts earns nothing itself: each shift counts its own hours
+    if (bigEvents.has(ev.id)) continue;
     lines.push({ event: ev, title: shiftLabel(ev, byId), ...eventHours(ev) });
   }
   return lines.sort((x, y) => (x.event.date ?? "").localeCompare(y.event.date ?? "") || x.title.localeCompare(y.title));

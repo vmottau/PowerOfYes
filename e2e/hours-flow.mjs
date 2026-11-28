@@ -116,6 +116,10 @@ await p.click("a.navitem:has-text('Events')");
 await p.click("text=+ New event or project");
 await p.fill("#ev-name", "Shift test"); await p.fill("#ev-time", "12–3");
 ok((await p.getAttribute("#ev-hours", "placeholder")).startsWith("3 "), "the form suggests hours from the time (12–3 is 3)");
+await p.fill("#ev-time", "11–1 am");
+ok((await p.getAttribute("#ev-hours", "placeholder")).startsWith("2 "), "a late-night time without am/pm on the start counts 2, not 14 (11–1 am)");
+await p.fill("#ev-hours", "1.1"); await p.fill("#ev-time", "");
+
 await p.click("dialog button:has-text('Cancel')");
 await signOut();
 

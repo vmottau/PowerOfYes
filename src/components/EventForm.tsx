@@ -58,13 +58,13 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
     e.preventDefault();
     if (!f.name.trim()) { setWarn("Give the event or project a name."); return; }
     const h = !jobs && hoursText.trim() ? Number(hoursText.replace(",", ".")) : null;
-    if (h !== null && !(Number.isFinite(h) && h > 0 && h <= 24)) { setWarn("Service hours should be a number from 0.25 to 24, like 3 or 2.5. Leave it empty to count from the time."); return; }
+    if (h !== null && !(Number.isFinite(h) && Math.round(h * 100) > 0 && h <= 24)) { setWarn("Service hours should be a number from 0.25 to 24, like 3 or 2.5. Leave it empty to count from the time."); return; }
     if (!event && !jobs && weekly && !f.date) { setWarn("Pick the date of the first week, so the app knows which day it repeats on."); return; }
     if (repeats && untilDate < f.date!) { setWarn("The last week can't be before the first one."); return; }
     if (repeats && untilDate > addDays(f.date!, 371)) { setWarn("Repeat for up to a year at a time. You can add more weeks later."); return; }
     setBusy(true);
     try {
-      const input = { ...f, name: f.name.trim(), needed: jobs ? null : f.needed, hours: jobs || h === null ? null : Math.round(h * 4) / 4 };
+      const input = { ...f, name: f.name.trim(), needed: jobs ? null : f.needed, hours: jobs || h === null ? null : Math.round(h * 100) / 100 };
       // later weeks first, while this week still has its old date, so a changed date can't move the boundary
       if (event && laterWeeks > 0 && alsoLater) {
         const { date: _d, ...changes } = input; void _d;

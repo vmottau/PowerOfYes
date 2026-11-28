@@ -540,3 +540,29 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .addadmin { display: flex; gap: 8px; flex-wrap: wrap; }
 .addadmin .input { flex: 1 1 200px; min-width: 0; }
 .warn.small { font-size: 13px; }
+
+/* ---------- sign-up QR code (components/SignupQR.tsx) ---------- */
+.qrpanel { display: grid; gap: 14px; padding: 22px; }
+.qrpanel p { margin: 0; }
+.qrframe { display: grid; place-items: center; }
+.qrcode { width: min(300px, 70vw); height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); }
+.qractions { display: flex; gap: 8px; flex-wrap: wrap; }
+.qrsafe { border-left: 3px solid var(--line); padding-left: 10px; }
+.qrbig { position: fixed; inset: 0; z-index: 60; background: #fff; color: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 3vh 16px; text-align: center; cursor: zoom-out; }
+.qrbig h2 { color: #000; font-size: clamp(32px, 7vh, 80px); }
+.qrbig-org { font-weight: 700; font-size: clamp(18px, 3.5vh, 40px); }
+.qrbig-code { width: min(62vh, 88vw); height: auto; }
+.qrbig p { font-size: clamp(16px, 2.6vh, 30px); margin: 0; }
+.qrbig .btn { color: #000; background: #fff; border-color: #888; }
+.printposter { display: none; }
+@media print {
+  body:has(> .printposter) { background: white; }
+  body:has(> .printposter) > :not(.printposter) { display: none !important; }
+  .printposter { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10pt; color: black; font-family: var(--body); padding-top: 6mm; }
+  .printposter .pp-brand { display: flex; align-items: center; gap: 12pt; font-size: 20pt; font-weight: 700; }
+  .printposter h1 { font-family: var(--display); font-size: 46pt; font-weight: 800; text-transform: uppercase; margin: 4pt 0 0; line-height: 1; }
+  .printposter .pp-lead { font-size: 22pt; font-weight: 600; margin: 0; }
+  .printposter .pp-code { width: 125mm; height: 125mm; margin: 4pt 0; }
+  .printposter p { font-size: 15pt; margin: 0; max-width: 150mm; }
+  .printposter .pp-link { font-size: 12pt; color: #333; overflow-wrap: anywhere; }
+}

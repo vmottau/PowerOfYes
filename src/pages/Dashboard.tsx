@@ -6,6 +6,7 @@ import { errText, useLoad, useToast } from "../lib/hooks";
 import { useBranding } from "../lib/branding";
 import { FollowupRow } from "./Followups";
 import { Tip } from "../components/Tip";
+import { SignupQRButton } from "../components/SignupQR";
 
 export function Dashboard() {
   const api = useApi();
@@ -42,7 +43,7 @@ export function Dashboard() {
 
   return (
     <div>
-      <PageHeader title="Home" sub={`${branding.org_name} · ${longDate(today)}`} />
+      <PageHeader title="Home" sub={`${branding.org_name} · ${longDate(today)}`}><SignupQRButton /></PageHeader>
       <div className="tiles">
         <Link to="/volunteers" className="tile"><b>{vols.length}</b><span>Volunteers</span></Link>
         <Link to="/volunteers" className="tile"><b>{newVols.length}</b><span>New in the last 30 days</span></Link>

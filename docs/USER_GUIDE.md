@@ -144,7 +144,7 @@ A follow-up is a note like "Call Ann about the pierogi batch, due Friday". Add o
 ### Manage: the lists behind the app
 
 - **Ministries & areas**: the checkboxes on the volunteer card, in two groups, Parish ministries and Events & activities. Add one, edit its name or short note, move it up or down, or **Hide** it. Hiding stops offering it on new cards but keeps it on people who already checked it. **Delete** removes it everywhere.
-- **People & roles**: who has joined the church and their role, plus the church's **Volunteer sign-up link**. Click **Copy** to share it in the bulletin, by email or as a QR code. Only a church admin can change roles.
+- **People & roles**: who has joined the church and their role, plus the church's **Volunteer sign-up link**. Click **Copy** to share it in the bulletin or by email, or **Sign-up QR code** to print or show it as a QR code. Only a church admin can change roles.
 - **Emails**: every reminder and Can't make it email the app sent, and whether it went out. Volunteers get a reminder before each event they're on, and the coordinator who made an event gets an email right away when someone clicks Can't make it. In demo mode this shows what would be sent, without sending anything.
 - **Backup**: **Download backup (.zip)** saves every volunteer, event, roster and follow-up as spreadsheets. Do this about once a month and keep it with parish records, somewhere only staff can open, because it holds phone numbers and emails.
 
@@ -163,6 +163,14 @@ In the list of everyone who has joined, change a person's role with the dropdown
 ### Sharing the sign-up link
 
 Under **Volunteer sign-up link**, click **Copy** and share it in the bulletin, in an email, on the church website or as a QR code. Anyone who signs up through it joins your church, and no one else's.
+
+**Sign-up QR code.** Click **Sign-up QR code** on **Home** or next to the link. Volunteers scan it with their phone's camera and land on your church's sign-up page, where new volunteers sign up and returning ones sign in. From there you can:
+- **Print poster**: a full page with your church's name, the code and the link, for the bulletin board or the church doors.
+- **Download image**: a picture to put in the bulletin, a newsletter or on the slides before Mass.
+- **Show full screen**: a big code for a TV or projector. Click anywhere or press Esc to go back.
+- **Share…** (on a phone) or **Email it**: send the code and link to people.
+
+The code only holds your sign-up link. It never signs anyone in: each person still types their email and opens the link we send them. If your church's link name changes, the old code stops working, so print a new one.
 
 ### Choosing when reminders go out
 

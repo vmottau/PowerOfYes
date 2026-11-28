@@ -70,6 +70,8 @@ Changed your mind? Click **I can make it after all** on the same event to get ba
 
 When a coordinator opens an event for sign-up, and it matches the areas on your card, it appears under **Open spots you can sign up for** on your page. Click **Sign me up** while spots are left. It then moves to **Where you're scheduled**.
 
+If all the spots are taken, click **Join the waitlist**. The event stays on your page and shows your place in line. If someone drops out, the first person in line is put on the schedule automatically and gets an email saying a spot opened up. Changed your mind? Click **Leave the waitlist**.
+
 ### Reminder emails
 
 If your card has an email address, you get a reminder email before each event you're on, with the time, place and notes, and a link in case you can't make it. Replies go to the coordinator who made the event.
@@ -126,6 +128,8 @@ There are two ways to put people on an event.
 3. Tick people and click **Add to roster**. They now see the event on their own page.
 
 For an event that's **Open for sign-up**, volunteers who ticked its area (or everyone, for a general event) see it on their page and can click **Sign me up** until the "Volunteers needed" number is reached. On the roster, they're marked "Signed up online". A spot freed by Can't make it opens up again.
+
+Once the event is full, volunteers can join its **waitlist**, which shows under the roster in the order people joined. When a spot opens (someone presses Can't make it, you remove someone, or you raise **Volunteers needed**), the first person in line is moved onto the roster on their own, marked "Moved up from waitlist", and emailed. You don't get a follow-up to find someone, and the "can't make it" email tells you who got the spot. You can also click **Add to roster** or **Remove** next to anyone on the waitlist. If you untick **Open for sign-up**, no one moves up on their own until you tick it again.
 
 ### After the event: who came
 

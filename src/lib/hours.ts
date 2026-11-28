@@ -1,4 +1,5 @@
 import type { Assignment, ChurchEvent } from "../api";
+import { shiftLabel } from "./shifts";
 
 /*
   Service hours, for students who need volunteer hours (Confirmation, National Honor Society, school).
@@ -62,6 +63,8 @@ export const hoursText = (n: number) => `${fmtHours(n)} ${n === 1 ? "hour" : "ho
 
 export interface ServiceLine {
   event: ChurchEvent;
+  /** "Church picnic: Raffle tickets, 12–3" for a shift (when its big event is known), the name otherwise. */
+  title: string;
   /** null when the event has no hours and its time isn't a from–to range: it counts 0. */
   hours: number | null;
   estimated: boolean;
@@ -75,9 +78,9 @@ export function serviceLines(volunteerId: string, asg: Assignment[], events: Chu
     if (a.volunteer_id !== volunteerId || a.status !== "attended") continue;
     const ev = byId.get(a.event_id);
     if (!ev || !inRange(ev.date, from, to)) continue;
-    lines.push({ event: ev, ...eventHours(ev) });
+    lines.push({ event: ev, title: shiftLabel(ev, byId), ...eventHours(ev) });
   }
-  return lines.sort((x, y) => (x.event.date ?? "").localeCompare(y.event.date ?? "") || x.event.name.localeCompare(y.event.name));
+  return lines.sort((x, y) => (x.event.date ?? "").localeCompare(y.event.date ?? "") || x.title.localeCompare(y.title));
 }
 
 export const totalHours = (lines: ServiceLine[]) => lines.reduce((s, l) => s + (l.hours ?? 0), 0);

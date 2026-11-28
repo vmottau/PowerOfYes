@@ -24,13 +24,11 @@ function sincePhrase(from: string, to: string): string {
  * The printed service hours summary for one volunteer, with a line for a coordinator to sign.
  * Hidden on screen; prints with window.print() while it's on the page.
  */
-export function HoursSheet({ name, lines, from = "", to = "", title }: {
+export function HoursSheet({ name, lines, from = "", to = "" }: {
   name: string;
   lines: ServiceLine[];
   from?: string;
   to?: string;
-  /** Event title for a line, e.g. "Church picnic: Raffle tickets" for a shift. */
-  title?: (l: ServiceLine) => string;
 }) {
   const { branding } = useBranding();
   const total = totalHours(lines);
@@ -38,7 +36,7 @@ export function HoursSheet({ name, lines, from = "", to = "", title }: {
   return (
     <PrintSheet title="Service hours" meta={[shown, periodText(from, to)]}
       columns={[{ label: "Date", width: "11em" }, { label: "Event" }, { label: "Where" }, { label: "Hours", width: "5em" }]}
-      rows={lines.map((l) => [l.event.date ? longDate(l.event.date).replace(/^\w+, /, "") : "No date", title ? title(l) : l.event.name,
+      rows={lines.map((l) => [l.event.date ? longDate(l.event.date).replace(/^\w+, /, "") : "No date", l.title,
         l.event.place, l.hours == null ? "—" : fmtHours(l.hours)])}
       totalRow={["", `Total: ${lines.length} ${lines.length === 1 ? "event" : "events"}`, "", fmtHours(total)]}
       footer={`${branding.org_name} · ${branding.app_title}`}>

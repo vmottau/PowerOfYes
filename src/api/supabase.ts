@@ -136,7 +136,11 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       if (!me) return [];
       const rows = check(await sb.from("assignments").select("*, events(*)").eq("volunteer_id", me.id)) as unknown as
         (Assignment & { events: ChurchEvent | null })[];
-      return rows.filter((r) => r.events).map(({ events, ...a }) => ({ assignment: a, event: events! }));
+      const list = rows.filter((r) => r.events).map(({ events, ...a }) => ({ assignment: a, event: events! }));
+      // the big events their shifts belong to
+      const parentIds = [...new Set(list.map((x) => x.event.parent_id).filter((x): x is string => !!x))];
+      const parents = parentIds.length ? check(await sb.from("events").select("*").in("id", parentIds)) as ChurchEvent[] : [];
+      return list.map((x) => ({ ...x, parent: parents.find((p) => p.id === x.event.parent_id) ?? null }));
     },
 
     async cantMakeIt(assignmentId, reason) {
@@ -190,7 +194,10 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
 
     async saveEvent(input: EventInput, id?: string) {
-      const q = id ? sb.from("events").update(input).eq("id", id) : sb.from("events").insert({ ...input, church_id: cid() });
+      // parent_id never changes, and an ordinary event leaves out the shift columns (so an older database still works)
+      const { parent_id, sort, ...rest } = input;
+      const row = id ? { ...rest, ...(parent_id ? { sort } : {}) } : parent_id ? { ...rest, parent_id, sort: sort ?? 0 } : rest;
+      const q = id ? sb.from("events").update(row).eq("id", id) : sb.from("events").insert({ ...row, church_id: cid() });
       return check(await q.select().single()) as ChurchEvent;
     },
 
@@ -215,6 +222,15 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
 
     async unassign(assignmentId) {
       check(await sb.rpc("remove_from_roster", { assignment: assignmentId }));
+    },
+
+    async copyEvent(eventId, date, name) {
+      return check(await sb.rpc("copy_event", { source: eventId, new_date: date, new_name: name ?? null })) as string;
+    },
+
+    async saveJob(eventId, oldName, name, notes, shifts) {
+      check(await sb.rpc("save_job", { event: eventId, old_name: oldName, job_name: name, job_notes: notes,
+        shifts: shifts.map((x) => ({ ...(x.id ? { id: x.id } : {}), time: x.time, needed: x.needed ?? 0 })) }));
     },
 
     async listWaitlist() {

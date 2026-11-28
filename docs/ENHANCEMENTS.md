@@ -27,6 +27,8 @@ Make it easier to run month after month.
 
 | # | Idea | Why it matters | Value | Effort |
 |---|---|---|---|---|
+| 6a | **Big events with jobs and time shifts** (done) | **Built.** One event like the church picnic holds jobs (raffle tickets, BBQ booth, cleanup), each with time shifts (12–3, 3–6, 6–9). Each shift has its own spots, sign-up, waitlist, roster and reminders. Simple events keep one list of volunteers. | High | M |
+| 6b | **Copy an event to a new date** (done) | **Built.** Copy any event, with all its jobs and shifts but no volunteers, so next year's picnic takes a minute. | High | S |
 | 7 | **Repeating events** | Weekly Mass ministries (lectors, ushers, Eucharistic ministers) mean creating the same event over and over. "Repeat every Sunday until…" plus "copy last week's roster". | High | M |
 | 8 | **Add to calendar** | A button on each scheduled event that downloads a calendar file (.ics) for Google, Apple or Outlook calendars. Later, a personal calendar feed that updates itself. | Medium | S |
 | 9 | **Volunteer availability** | Let volunteers say which days/times they can serve ("weekday mornings", "not in July"), and show that when coordinators pick people. Cuts down on asking people who can't come. | Medium | M |

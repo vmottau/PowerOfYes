@@ -64,9 +64,20 @@ export interface ChurchEvent {
    * null (or missing, in older data): worked out from the time, like "9:00 am – noon" = 3.
    */
   hours?: number | null;
+  /**
+   * Set on a shift: the big event it belongs to (say the church picnic). A shift's name is its job
+   * ("Raffle tickets"), its time is the shift's hours and needed its spots. It always has its big event's
+   * date, place, area and sign-up. null (or missing, in older data) for an ordinary event.
+   */
+  parent_id?: string | null;
+  /** The order shifts are listed in on their big event. */
+  sort?: number;
 }
 
 export type EventInput = Omit<ChurchEvent, "id">;
+
+/** One shift of a job, as the job form saves it. */
+export interface JobShift { id?: string; time: string; needed: number | null }
 
 export interface Assignment {
   id: string;
@@ -118,11 +129,16 @@ export interface OpenEvent extends ChurchEvent {
   waiting: number;
   /** This volunteer's place on the waitlist (1 = next in line), or null if they're not on it. */
   my_place: number | null;
+  /** For a shift: its big event's name and notes. */
+  parent_name?: string | null;
+  parent_notes?: string | null;
 }
 
 export interface MyAssignment {
   assignment: Assignment;
   event: ChurchEvent;
+  /** For a shift: the big event it belongs to. */
+  parent?: ChurchEvent | null;
 }
 
 /** An email the app sent or is about to send (Manage → Emails). */
@@ -235,6 +251,13 @@ export interface Api {
   assign(eventId: string, volunteerIds: string[]): Promise<number>;
   setAttendance(assignmentId: string, status: AttendanceStatus): Promise<void>;
   unassign(assignmentId: string): Promise<void>;
+  /** Copies an event to a new date with all its jobs and shifts, but nobody on them, and sign-up closed. Returns the copy's id. */
+  copyEvent(eventId: string, date: string | null, name?: string): Promise<string>;
+  /**
+   * Saves one job of a big event in one go (all or nothing): its name, notes and shifts. Shifts with an id are
+   * updated, ones without are added, and the job's other shifts are deleted with their rosters. oldName is "" for a new job.
+   */
+  saveJob(eventId: string, oldName: string, name: string, notes: string, shifts: JobShift[]): Promise<void>;
   /** Everyone waiting for a spot, at every event. When a spot opens, the first in line is moved onto the roster and emailed. */
   listWaitlist(): Promise<WaitlistEntry[]>;
   removeFromWaitlist(id: string): Promise<void>;

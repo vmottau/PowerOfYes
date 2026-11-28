@@ -93,6 +93,24 @@ await p.waitForTimeout(200);
   ok(lines.some((l) => l.startsWith("Example: Eli Student,eli@example.org") && l.endsWith(",2,4.5")), "spreadsheet has Eli's events and hours");
 }
 
+// 4b. A shift of a big event counts its own hours (BBQ booth 12:00 – 4:00 pm = 4), not the whole picnic's
+await p.click("a.navitem:has-text('Events')");
+await p.click(".ev:has-text('Church picnic')");
+await p.click(".shiftline:has-text('12:00 – 4:00 pm')");
+await p.waitForSelector("h2.title:has-text('BBQ booth')");
+ok(await p.isVisible(".meta >> text=4 hours of service (from the time)"), "a shift's page shows its own hours");
+await p.fill("#pick-q", "Eli");
+await p.click(".plist label:has-text('Eli Student') input");
+await p.click("button:has-text('Add 1 to roster')");
+await p.click(".rrow:has-text('Eli Student') button.s-attended");
+await p.waitForSelector(".rrow:has-text('Eli Student') button.s-attended[aria-pressed=true]");
+await p.click("a.navitem:has-text('Service hours')");
+await p.click("button:has-text('All time')");
+await p.waitForSelector(eli);
+ok((await p.textContent(`${eli} td.hrs >> nth=1`)).trim() === "11.5", "the shift adds its 4 hours to Eli's total");
+await p.click(`${eli} >> text=Details & print`);
+ok(await p.isVisible(".hourlines >> text=Example: Church picnic: BBQ booth, 12:00 – 4:00 pm"), "a shift is listed with its event, job and time");
+
 // 5. New events: hours come from the time
 await p.click("a.navitem:has-text('Events')");
 await p.click("text=+ New event or project");
@@ -105,9 +123,10 @@ await signOut();
 await signIn("eli@example.org", "st-example");
 await p.waitForSelector("#hours-title");
 await p.selectOption("select[aria-label='Which hours']", "all");
-ok((await p.textContent(".hourstotal b")).trim() === "7.5", "a volunteer sees their own hours total");
+ok((await p.textContent(".hourstotal b")).trim() === "11.5", "a volunteer sees their own hours total, shift included");
+ok(await p.isVisible(".hourlines >> text=Example: Church picnic: BBQ booth"), "their shift is named with its event and job");
 const mine = await printed(async () => ({ rows: await p.locator(".printsheet tbody tr").count(), sign: await p.textContent(".printsheet .signoff") }));
-ok(mine.rows === 3 && mine.sign.includes("Coordinator signature"), "a volunteer can print their hours for a coordinator to sign");
+ok(mine.rows === 4 && mine.sign.includes("Coordinator signature"), "a volunteer can print their hours for a coordinator to sign");
 await shot("h3-mypage");
 await signOut();
 

@@ -35,7 +35,7 @@ export function Hours() {
   const s = q.trim().toLowerCase(), d = digits(q);
   const shown = rows.filter(({ v }) => !s || `${v.name} ${v.email}`.toLowerCase().includes(s) || (d.length >= 3 && digits(v.phone).includes(d)));
   // events in these dates that someone attended but that have no hours: they count 0 until a coordinator adds them
-  const noHours = [...new Map(rows.flatMap((r) => r.lines).filter((l) => l.hours == null).map((l) => [l.event.id, l.event])).values()];
+  const noHours = [...new Map(rows.flatMap((r) => r.lines).filter((l) => l.hours == null).map((l) => [l.event.id, l])).values()];
   const open = shown.find((r) => r.v.id === openId) ?? null;
   const allHours = totalHours(rows.flatMap((r) => r.lines));
 
@@ -73,8 +73,8 @@ export function Hours() {
       {noHours.length > 0 && (
         <div className="notice">
           {noHours.length === 1 ? "One event" : `${noHours.length} events`} people attended {noHours.length === 1 ? "has" : "have"} no service hours yet, so {noHours.length === 1 ? "it counts" : "they count"} 0.
-          Open {noHours.length === 1 ? "it" : "each one"}, click Edit details and fill in Service hours:{" "}
-          {noHours.map((e, i) => <Fragment key={e.id}>{i > 0 && ", "}<Link to={`/events/${e.id}`}>{e.name}</Link></Fragment>)}
+          Open {noHours.length === 1 ? "it" : "each one"}, click Edit details and fill in Service hours (for a shift, give it a time like 12:00 – 3:00 pm):{" "}
+          {noHours.map((l, i) => <Fragment key={l.event.id}>{i > 0 && ", "}<Link to={`/events/${l.event.id}`}>{l.title}</Link></Fragment>)}
         </div>
       )}
 
@@ -125,7 +125,7 @@ function Detail({ name, lines, total }: { name: string; lines: ServiceLine[]; to
       <ul className="hourlines">
         {lines.map((l) => (
           <li key={l.event.id}>
-            <span><Link to={`/events/${l.event.id}`}>{l.event.name}</Link> <span className="muted">· {longDate(l.event.date)}</span></span>
+            <span><Link to={`/events/${l.event.id}`}>{l.title}</Link> <span className="muted">· {longDate(l.event.date)}</span></span>
             <span>{l.hours == null ? <span className="est">no hours set</span> : <>{fmtHours(l.hours)}{l.estimated && <span className="est"> from the time</span>}</>}</span>
           </li>
         ))}

@@ -79,8 +79,17 @@ function QRPanel({ slug, active, big, setBig, onClose }: { slug: string; active:
     return () => { clearTimeout(t); window.removeEventListener("afterprint", done); };
   }, [printing]);
 
+  // Make the picture as soon as the dialog opens, so Share can open the phone's share sheet straight from
+  // the tap (browsers refuse to share if the tap was too long ago).
+  const [png, setPng] = useState<Blob | null>(null);
+  useEffect(() => {
+    let live = true;
+    setPng(null);
+    posterPng(matrix, org, link, branding.logo).then((b) => { if (live) setPng(b); }, () => {});
+    return () => { live = false; };
+  }, [matrix, org, link, branding.logo]);
   async function image(): Promise<Blob> {
-    return await posterPng(matrix, org, link, branding.logo);
+    return png ?? await posterPng(matrix, org, link, branding.logo);
   }
   async function download() {
     try { downloadBlob(fileName, await image()); toast("Downloaded the QR code"); }
@@ -89,8 +98,9 @@ function QRPanel({ slug, active, big, setBig, onClose }: { slug: string; active:
   async function share() {
     const text = `Volunteer at ${org}: sign up or sign in here.`;
     try {
-      const file = new File([await image()], fileName, { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `Volunteer at ${org}`, text: `${text} ${link}` }); return; }
+      // No waiting before navigator.share: if the picture isn't ready yet, share just the link.
+      const file = png ? new File([png], fileName, { type: "image/png" }) : null;
+      if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `Volunteer at ${org}`, text: `${text} ${link}` }); return; }
       if (navigator.share) { await navigator.share({ title: `Volunteer at ${org}`, text, url: link }); return; }
       await copyText(link, "sign-up link", toast);
     } catch (e) {
@@ -162,7 +172,12 @@ async function posterPng(matrix: boolean[][], org: string, link: string, logo: s
   let y = pad;
   if (logo.startsWith("data:")) {
     const img = await loadImage(logo).catch(() => null);
-    if (img) { const s = 130, w = (img.width / img.height) * s || s; ctx.drawImage(img, (W - w) / 2, y, w, s); y += s + 30; }
+    if (img && img.width && img.height) {
+      // fit inside the page width and 130px tall, keeping its shape (wide logos shrink instead of being cut off)
+      const k = Math.min((W - pad * 2) / img.width, 130 / img.height);
+      const w = img.width * k, h = img.height * k;
+      ctx.drawImage(img, (W - w) / 2, y, w, h); y += h + 30;
+    }
   }
   fit(org, 700, 60, body, W - pad * 2); y += 56; ctx.fillText(org, W / 2, y);
   fit("SCAN TO VOLUNTEER", 800, 96, display, W - pad * 2); y += 108; ctx.fillText("SCAN TO VOLUNTEER", W / 2, y);

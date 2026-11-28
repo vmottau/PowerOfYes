@@ -57,8 +57,19 @@ ok(await decode("data:image/png;base64," + png.toString("base64")) === link, "do
 const href = await p.getAttribute("dialog a:has-text('Email it')", "href");
 ok(href.startsWith("mailto:?subject=") && decodeURIComponent(href).includes(link), "Email it opens an email with the link in it");
 
+// 4b. Share…: the picture is ready, so the phone's share sheet opens with it straight from the tap
+await p.evaluate(() => {
+  navigator.canShare = (d) => !!d.files;
+  navigator.share = async (d) => { window.__shared = { files: (d.files ?? []).map((f) => f.name), text: d.text }; };
+});
+await p.waitForTimeout(300);
+await p.click("dialog button:has-text('Share')");
+await p.waitForFunction(() => !!window.__shared, null, { timeout: 3000 });
+const shared = await p.evaluate(() => window.__shared);
+ok(shared.files[0] === "volunteer-qr-st-example.png" && shared.text.includes(link), "Share sends the QR picture and the link");
+
 // 5. Print poster: only the poster prints
-await p.evaluate(() => { window.print = () => { window.__printed = true; setTimeout(() => window.dispatchEvent(new Event("afterprint")), 300); }; });
+await p.evaluate(() => { window.print = () => { window.__printed = true; }; });
 await p.click("dialog button:has-text('Print poster')");
 await p.waitForSelector(".printposter", { state: "attached" });
 await p.emulateMedia({ media: "print" });
@@ -68,6 +79,7 @@ await shot("qr-2-poster", true);
 await p.emulateMedia({ media: "screen" });
 await p.waitForFunction(() => window.__printed === true, null, { timeout: 3000 });
 ok(true, "Print poster opens the print dialog");
+await p.evaluate(() => window.dispatchEvent(new Event("afterprint"))); // the print dialog closes
 await p.waitForSelector(".printposter", { state: "detached" });
 
 // 6. Show full screen, then back

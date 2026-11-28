@@ -57,7 +57,7 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
         <div className="field"><label htmlFor="ev-date">Date</label>
           <input id="ev-date" type="date" value={f.date ?? ""} onChange={(e) => set({ date: e.target.value || null })} /></div>
         <div className="field"><label htmlFor="ev-time">Time</label>
-          <input id="ev-time" value={f.time} onChange={(e) => set({ time: e.target.value })} placeholder="9:00 am – noon" /></div>
+          <input id="ev-time" value={f.time} onChange={(e) => set({ time: e.target.value })} placeholder={jobs ? "Noon – 9:00 pm" : "9:00 am – noon"} /></div>
       </div>
       <div className="row">
         <div className="field"><label htmlFor="ev-area">Area of interest</label>

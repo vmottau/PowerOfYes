@@ -109,7 +109,7 @@ export function MyPage() {
         <div className="minw0">
           <h3>{shift ? ev.time || "Shift" : ev.name}</h3>
           {!shift && <p>{[longDate(ev.date), ev.time, ev.place, ev.area ? label(ev.area) : ""].filter(Boolean).join(" · ")}</p>}
-          {ev.notes && <p>{ev.notes}</p>}
+          {!shift && ev.notes && <p>{ev.notes}</p>}
           {waiting ? (
             <p className="cantnote"><span className="pill waitlist">On the waitlist</span>
               You're {ev.my_place === 1 ? "next in line" : `number ${ev.my_place} in line`}. If a spot opens up, we'll put you on the schedule and email you.</p>
@@ -180,6 +180,7 @@ export function MyPage() {
                 {jobsOf(g.items).map((job) => (
                   <div className="openjob" key={job.name}>
                     <h4>{job.name}</h4>
+                    {job.shifts[0].notes && <p className="muted small">{job.shifts[0].notes}</p>}
                     {job.shifts.map((s) => openCard(s as OpenEvent))}
                   </div>
                 ))}

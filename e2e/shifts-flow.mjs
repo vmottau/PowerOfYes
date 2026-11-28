@@ -79,6 +79,7 @@ await shot("s3-big-event");
 
 // a simple event still works the old way
 await go("Events");
+await p.waitForSelector(".ev:has-text('Spring picnic 2027')");
 ok(await p.isVisible(".ev:has-text('Spring picnic 2027') .pill.jobs:has-text('2 jobs · 4 shifts')"), "the events list shows a big event's jobs and shifts");
 ok(await p.isVisible(".ev:has-text('Spring picnic 2027') .counts:has-text('0/7')"), "the events list adds up the spots on every shift");
 ok(!(await p.isVisible(".ev h3:text-is('Raffle tickets')")), "shifts aren't listed as separate events");
@@ -165,8 +166,8 @@ await p.click(".ev:has-text('Fall pierogi batch')");
 await p.click("button:has-text('Copy to a new date')");
 await p.fill("#copy-date", inDays(70));
 await p.click("dialog button:has-text('Make the copy')");
-await p.waitForSelector("h2:has-text('Roster')");
-ok(await p.isVisible("text=No one is assigned yet"), "an ordinary event copies without its roster");
+await p.waitForSelector("text=No one is assigned yet");
+ok(await p.isVisible("h2:has-text('Roster')"), "an ordinary event copies without its roster");
 await p.click("button:has-text('Split into jobs and shifts')");
 await p.waitForSelector("#job-name");
 await p.click("dialog button:has-text('Cancel')");

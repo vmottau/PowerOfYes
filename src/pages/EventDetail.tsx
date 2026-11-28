@@ -28,7 +28,8 @@ export function EventDetail() {
       // an older database without the waitlist still shows the rest of the event
       api.listWaitlist().catch(() => [])]);
     return { events, vols, asg, wait };
-  }, [api]);
+    // reload when moving between an event and its shifts, or to a copy
+  }, [api, id]);
   const [editing, setEditing] = useState(false);
   const [copying, setCopying] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -40,6 +41,7 @@ export function EventDetail() {
 
   if (!data.data) return data.error ? <div className="notice">{data.error}</div> : <p className="muted">Loading…</p>;
   const ev = data.data.events.find((e) => e.id === id);
+  if (!ev && data.loading) return <p className="muted">Loading…</p>;
   if (!ev) return <div className="empty"><h3>Event not found</h3><p>It may have been deleted.</p><Link className="btn" to="/events">All events</Link></div>;
   const shifts = shiftsOf(data.data.events, ev.id);
   if (!ev.parent_id && (shifts.length || params.has("jobs"))) {
@@ -93,7 +95,7 @@ export function EventDetail() {
       {parent && <p className="eyebrow">{parent.name} · shift</p>}
       <h2 className="title">{ev.name}{parent && ev.time ? <span className="shifttime"> {ev.time}</span> : null}</h2>
       <div className="meta">
-        <span>{longDate(ev.date)}{ev.time ? ` · ${ev.time}` : ""}</span>
+        <span>{longDate(ev.date)}{ev.time && !parent ? ` · ${ev.time}` : ""}</span>
         {ev.place && <span>{ev.place}</span>}
         {area && <span className={"tag" + (area.kind === "event" ? " event" : "")}>{area.label}</span>}
         {ev.open_signup && <span className="pill opensu" title="Volunteers can sign themselves up on their page">Open for sign-up</span>}

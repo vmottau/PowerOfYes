@@ -258,6 +258,127 @@ do $$ begin
     raise exception 'FAIL: signed up for a full event';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 end $$;
+-- Waitlist: the third volunteer joins the full event's waitlist
+do $$ begin
+  begin perform join_waitlist((select id from open_events((select id from church_by_slug('st-two'))) limit 1));
+    raise exception 'FAIL: joined a waitlist with no event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) = 'waitlisted',
+  'a volunteer can join the waitlist of a full event');
+select pg_temp.expect((select (waiting, my_place) = (1, 1) from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry'),
+  'they see they''re first in line');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) = 'waitlisted'
+  and (select count(*) from waitlist) = 1, 'joining twice keeps one place in line');
+do $$ begin
+  begin
+    insert into waitlist (church_id, event_id, volunteer_id)
+      select o.c, o.id, public.my_volunteer_id(o.c) from (select (select id from church_by_slug('st-one')) as c, id
+        from open_events((select id from church_by_slug('st-one'))) where name = 'Open fish fry') o;
+    raise exception 'FAIL: volunteer wrote a waitlist row directly';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- the volunteer who said "can't make it" joins the line too, behind them
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select pg_temp.expect((select count(*) from waitlist) = 0, 'a volunteer sees only their own place in line');
+select pg_temp.expect(join_waitlist((select e.id from events e join assignments a on a.event_id = e.id where e.name = 'Open fish fry')) = 'waitlisted',
+  'someone who said "can''t make it" can join the waitlist');
+-- the volunteer on the roster can't make it: the first person in line gets the spot
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select cant_make_it((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry'), 'Busy');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect((select status = 'assigned' and from_waitlist_at is not null and self_signup from assignments a
+  join events e on e.id = a.event_id join volunteers v on v.id = a.volunteer_id where e.name = 'Open fish fry' and v.name = 'Vol Three'),
+  'when a spot opens, the next person on the waitlist is put on the roster');
+select pg_temp.expect((select count(*) from waitlist w join volunteers v on v.id = w.volunteer_id where v.name = 'Vol Three') = 0, 'and leaves the waitlist');
+select pg_temp.expect((select count(*) from waitlist) = 1, 'the coordinator sees who is still waiting');
+select pg_temp.expect((select count(*) from followups f join assignments a on a.id = f.assignment_id join volunteers v on v.id = a.volunteer_id
+  where v.name = 'Vol One at St One' and not f.done) = 0, 'no "find someone" follow-up when the waitlist filled the spot');
+-- the coordinator needs one more person: the next in line moves up (their old "can't make it" is cleared)
+update events set needed = 2 where name = 'Open fish fry';
+select pg_temp.expect((select status = 'assigned' and from_waitlist_at is not null and cant_reason = '' from assignments a
+  join events e on e.id = a.event_id where e.name = 'Open fish fry' and a.volunteer_id = (select id from volunteers where user_id = '00000000-0000-0000-0000-0000000000b2' and church_id = e.church_id)),
+  'more spots are filled from the waitlist');
+select pg_temp.expect((select count(*) from waitlist) = 0, 'the waitlist is empty now');
+-- leaving the waitlist
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect(join_waitlist((select e.id from events e join assignments a on a.event_id = e.id where e.name = 'Open fish fry')) = 'waitlisted', 'joins again');
+select leave_waitlist((select e.id from events e join assignments a on a.event_id = e.id where e.name = 'Open fish fry'));
+select pg_temp.expect((select count(*) from waitlist) = 0, 'a volunteer can leave the waitlist');
+select pg_temp.expect(join_waitlist((select e.id from events e join assignments a on a.event_id = e.id where e.name = 'Open fish fry')) = 'waitlisted', 'joins once more');
+-- the coordinator takes someone off the roster: the spot goes to the waitlist
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+delete from assignments where id = (select a.id from assignments a join volunteers v on v.id = a.volunteer_id
+  join events e on e.id = a.event_id where e.name = 'Open fish fry' and v.name = 'Vol Three');
+select pg_temp.expect((select status from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol One at St One') = 'assigned', 'a spot freed by the coordinator goes to the waitlist');
+-- with sign-up closed, a freed spot is left for the coordinator to fill
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) = 'waitlisted', 'third volunteer waits again');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+update events set open_signup = false where name = 'Open fish fry';
+delete from assignments where id = (select a.id from assignments a join volunteers v on v.id = a.volunteer_id
+  join events e on e.id = a.event_id where e.name = 'Open fish fry' and v.name = 'Vol One at St One');
+select pg_temp.expect((select count(*) from waitlist) = 1, 'no one is moved up while sign-up is closed');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.expect((select my_place from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry') = 1,
+  'someone waiting still sees the event after sign-up closes, so they can leave');
+-- a coordinator adding someone from the waitlist to the roster takes them off it
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into assignments (church_id, event_id, volunteer_id) select w.church_id, w.event_id, w.volunteer_id from waitlist w;
+select pg_temp.expect((select count(*) from waitlist) = 0, 'putting someone on the roster takes them off the waitlist');
+-- someone removed from the church while waiting doesn't get the spot
+update events set open_signup = true where name = 'Open fish fry';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) = 'waitlisted', 'Vol One waits');
+reset role;
+delete from memberships where user_id = '00000000-0000-0000-0000-0000000000b1' and church_id = (select id from churches where slug = 'st-one');
+update events set needed = 3 where name = 'Open fish fry';
+select pg_temp.expect((select count(*) from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol One at St One') = 0 and (select count(*) from waitlist) = 0,
+  'someone removed from the church loses their place instead of being put on the roster');
+insert into memberships (church_id, user_id) select id, '00000000-0000-0000-0000-0000000000b1' from churches where slug = 'st-one';
+update events set needed = 2 where name = 'Open fish fry';
+set role authenticated;
+-- someone who said "can't make it" still sees the event, so they can join its waitlist when it's full
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select cant_make_it((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry'), '');
+select pg_temp.expect((select count(*) from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry') = 1,
+  'a volunteer who can''t make it still sees the event in their open list');
+-- coordinator roster changes go through functions that lock the event first
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+set role authenticated;
+do $$ begin
+  begin perform set_attendance((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry' limit 1), 'missed');
+    raise exception 'FAIL: a volunteer changed attendance';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform remove_from_roster((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry' limit 1));
+    raise exception 'FAIL: a volunteer took someone off a roster';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) in ('waitlisted', 'signed_up'), 'Vol One wants in');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select set_attendance((select a.id from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three'), 'attended');
+select pg_temp.expect((select status from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three') = 'attended', 'a coordinator records attendance');
+select remove_from_roster((select a.id from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three'));
+select pg_temp.expect((select count(*) from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three') = 0
+  and (select status from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol One at St One') = 'assigned', 'a coordinator takes someone off, and the spot goes to the waitlist');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+do $$ begin
+  begin perform delete_volunteer((select id from volunteers where name = 'Vol Three'));
+    raise exception 'FAIL: a volunteer deleted a card';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select delete_volunteer((select id from volunteers where name = 'Vol Three'));
+select pg_temp.expect((select count(*) from volunteers where name = 'Vol Three') = 0, 'a coordinator deletes a volunteer');
 -- tidy up so the checks below see the same data as before
 reset role;
 delete from followups where note like '%Open fish fry%';

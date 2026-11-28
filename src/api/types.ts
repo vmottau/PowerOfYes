@@ -78,6 +78,16 @@ export interface Assignment {
   cant_at: string | null;
   /** True when the volunteer signed themselves up for an open event. */
   self_signup?: boolean;
+  /** When they were moved up from the event's waitlist onto the roster, or null. */
+  from_waitlist_at?: string | null;
+}
+
+/** Someone waiting for a spot on a full event, first come first served. */
+export interface WaitlistEntry {
+  id: string;
+  event_id: string;
+  volunteer_id: string;
+  created_at: string;
 }
 
 export interface Followup {
@@ -103,6 +113,10 @@ export interface FollowupInput {
 /** An event open for sign-up, as a volunteer sees it, with how many spots are taken. */
 export interface OpenEvent extends ChurchEvent {
   taken: number;
+  /** How many people are on the waitlist. */
+  waiting: number;
+  /** This volunteer's place on the waitlist (1 = next in line), or null if they're not on it. */
+  my_place: number | null;
 }
 
 export interface MyAssignment {
@@ -113,7 +127,7 @@ export interface MyAssignment {
 /** An email the app sent or is about to send (Manage → Emails). */
 export interface SentEmail {
   id: string;
-  kind: "reminder" | "cant_make_it";
+  kind: "reminder" | "cant_make_it" | "waitlist";
   to_email: string;
   subject: string;
   /** waiting and sending: not out yet. failed: gave up after several tries (see error). cancelled: no longer needed. */
@@ -205,6 +219,9 @@ export interface Api {
   listOpenEvents(): Promise<OpenEvent[]>;
   /** Volunteer: claims a spot on an event that's open for sign-up (refused once it's full). */
   signUpForEvent(eventId: string): Promise<void>;
+  /** Volunteer: joins the waitlist of a full open event. If a spot is free after all, signs them up instead. */
+  joinWaitlist(eventId: string): Promise<"signed_up" | "waitlisted">;
+  leaveWaitlist(eventId: string): Promise<void>;
 
   // Coordinator and admin
   listVolunteers(): Promise<Volunteer[]>;
@@ -223,6 +240,9 @@ export interface Api {
   assign(eventId: string, volunteerIds: string[]): Promise<number>;
   setAttendance(assignmentId: string, status: AttendanceStatus): Promise<void>;
   unassign(assignmentId: string): Promise<void>;
+  /** Everyone waiting for a spot, at every event. When a spot opens, the first in line is moved onto the roster and emailed. */
+  listWaitlist(): Promise<WaitlistEntry[]>;
+  removeFromWaitlist(id: string): Promise<void>;
 
   // Follow-ups (coordinator and admin)
   listFollowups(): Promise<Followup[]>;

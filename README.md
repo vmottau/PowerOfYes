@@ -6,6 +6,7 @@ A web app for the parish volunteer program. It replaces the paper "Power of Yes"
 - **Coordinators** see every volunteer by area of interest, type in paper cards, create events and projects, assign people, and mark who showed up.
 - **Coordinators** can bring in a whole stack of paper cards at once: type them into a spreadsheet (there's a blank template), upload it under **Volunteers → Import spreadsheet**, and check a preview that flags missing names, broken emails and people who are already listed before anything is saved.
 - **Open sign-up:** a coordinator can tick **Open for sign-up** on an event. Volunteers who checked that event's area (or everyone, for a general event) then see it on *My card* and can press **Sign me up** until the "Volunteers needed" number is reached. A spot freed by **Can't make it** opens up again. On the roster, people who signed themselves up are marked "Signed up online".
+- **Waitlist:** when an open event is full, volunteers can press **Join the waitlist**. If a spot opens (someone presses **Can't make it**, a coordinator takes someone off the roster, or raises "Volunteers needed"), the first person in line is put on the roster automatically and emailed. Coordinators see the waitlist, in order, on the event's roster page.
 - **Coordinators** can download any filtered volunteer list or event roster as a spreadsheet, print a sign-in sheet for an event or a list for a ministry, and download a full backup under **Manage → Backup**.
 - **Volunteers get a reminder email** a couple of days before each event they're on, and **coordinators get an email** when someone presses **Can't make it**. Admins choose how many days ahead under **Manage → Emails**, where staff can also see every email that went out.
 - **Coordinators** also keep a follow-up to-do list ("Call Ann about the pierogi batch, due Friday") and maintain the list of ministries and events volunteers can pick from.
@@ -44,7 +45,7 @@ Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts
 ## One-time setup
 
 ### 1. Create the Supabase project
-(If you already ran an older `schema.sql`, run the new one again. It's safe to re-run and adds what's missing, such as the "Can't make it" button's columns, open sign-up for events, and weekly repeating events.)
+(If you already ran an older `schema.sql`, run the new one again. It's safe to re-run and adds what's missing, such as the "Can't make it" button's columns, open sign-up for events, the waitlist and weekly repeating events.)
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick any name and region, and save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste everything from [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.

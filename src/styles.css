@@ -501,6 +501,15 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .ev.openev.full .spots { color: var(--muted); }
 .ev.openev { border-color: color-mix(in oklab, var(--good) 35%, var(--line)); }
 .rrow .who b .badge { display: inline-block; margin-left: 8px; color: var(--good); font-size: 12px; }
+/* Waitlist */
+.pill.waitlist { background: var(--accent-soft); color: var(--accent); }
+.ev.openev.waiting { border-style: dashed; }
+.waitlist-list { display: grid; gap: 8px; margin-top: 14px; }
+.waitlist-list h3 { font-family: var(--display); font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: .09em; color: var(--accent); margin: 0; }
+.rrow.wait { grid-template-columns: 28px minmax(0, 1fr) auto; border-style: dashed; }
+.rrow.wait .place { font-weight: 700; color: var(--muted); text-align: center; }
+.rrow.wait .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .rrow.wait { grid-template-columns: 28px minmax(0, 1fr); } .rrow.wait .actions { grid-column: 2; justify-content: flex-start; } }
 
 /* ---------- help: "?" tips, welcome box, Help page ---------- */
 .tip { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; font-family: var(--body); text-transform: none; letter-spacing: normal; font-weight: 400; }

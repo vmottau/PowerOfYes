@@ -160,6 +160,18 @@ await p.waitForSelector("h2.title:has-text('Spring picnic 2028')");
 ok(await p.locator(".shiftline").count() === 4, "the copy has every job and shift");
 ok(await p.isVisible(".tally:has-text('On shifts') b:text-is('0/7')"), "nobody is on the copy's shifts");
 ok(!(await p.isVisible(".meta .pill.opensu")), "the copy starts closed for sign-up");
+// a big event can repeat every week: each week gets the same jobs and shifts
+await p.click(".series.quiet button:has-text('Repeat every')");
+{
+  const first = await p.getAttribute("#ev-more", "min"); // the week after
+  await p.fill("#ev-more", first);
+}
+await p.click("form.addweeks button[type=submit]");
+await p.waitForSelector(".series:has-text('week 1 of 2')");
+await p.click(".series a:has-text('›')");
+await p.waitForSelector(".series:has-text('week 2 of 2')");
+ok(await p.locator(".shiftline").count() === 4 && await p.isVisible(".tally:has-text('On shifts') b:text-is('0/7')"),
+  "a weekly big event's next week has every job and shift, with nobody on them");
 // an ordinary event can be copied too, and split into jobs later
 await go("Events");
 await p.click(".ev:has-text('Fall pierogi batch')");

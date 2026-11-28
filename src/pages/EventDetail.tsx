@@ -6,10 +6,11 @@ import { Modal } from "../components/Modal";
 import { EventForm } from "../components/EventForm";
 import { PrintSheet } from "../components/PrintSheet";
 import { downloadCSV, fileSlug } from "../lib/export";
-import { fmtPhone, longDate, plural } from "../lib/format";
+import { addDays, dateParts, fmtPhone, isPast, longDate, plural, weekday } from "../lib/format";
 import { historyByVolunteer } from "../lib/history";
 import { copyText, errText, useLoad, useToast } from "../lib/hooks";
 import { Tip } from "../components/Tip";
+import { eventHours, hoursText } from "../lib/hours";
 import { CopyEventForm, JobForm } from "../components/JobForm";
 import { eventTitle, jobsOf, shiftsOf } from "../lib/shifts";
 
@@ -45,7 +46,7 @@ export function EventDetail() {
   if (!ev) return <div className="empty"><h3>Event not found</h3><p>It may have been deleted.</p><Link className="btn" to="/events">All events</Link></div>;
   const shifts = shiftsOf(data.data.events, ev.id);
   if (!ev.parent_id && (shifts.length || params.has("jobs"))) {
-    return <BigEvent ev={ev} shifts={shifts} vols={data.data.vols} asg={data.data.asg} wait={data.data.wait}
+    return <BigEvent ev={ev} shifts={shifts} events={data.data.events} vols={data.data.vols} asg={data.data.asg} wait={data.data.wait}
       startAdding={params.get("jobs") === "add"} onStarted={() => setParams({ jobs: "1" }, { replace: true })} reload={data.reload} />;
   }
   const parent = ev.parent_id ? data.data.events.find((e) => e.id === ev.parent_id) ?? null : null;
@@ -78,6 +79,7 @@ export function EventDetail() {
     try { await fn(); if (msg) toast(msg); await data.reload(); } catch (e) { toast(errText(e)); }
   }
   const setStatus = (a: Assignment, s: AttendanceStatus) => a.status !== s && act(() => api.setAttendance(a.id, s));
+  const evHours = eventHours(ev);
   const when = [longDate(ev.date), ev.time].filter(Boolean).join(", ");
   const walkIns = Math.min(15, Math.max(3, (ev.needed ?? 0) - roster.length));
 
@@ -97,6 +99,7 @@ export function EventDetail() {
       <div className="meta">
         <span>{longDate(ev.date)}{ev.time && !parent ? ` · ${ev.time}` : ""}</span>
         {ev.place && <span>{ev.place}</span>}
+        {evHours.hours != null && <span title={evHours.estimated ? (parent ? "Worked out from the shift's time" : "Worked out from the time. Edit details to set it.") : "Each volunteer marked Attended earns these hours"}>{hoursText(evHours.hours)} of service{evHours.estimated ? " (from the time)" : ""}</span>}
         {area && <span className={"tag" + (area.kind === "event" ? " event" : "")}>{area.label}</span>}
         {ev.open_signup && <span className="pill opensu" title="Volunteers can sign themselves up on their page">Open for sign-up</span>}
         <button className="linkbtn" type="button" onClick={() => setEditing(true)}>{parent ? "Edit this job's shifts" : "Edit details"}</button>
@@ -105,6 +108,7 @@ export function EventDetail() {
       </div>
       {parent?.notes && <p className="notes">{parent.notes}</p>}
       {ev.notes && <p className="notes">{ev.notes}</p>}
+      {!parent && <SeriesBox key={ev.id} ev={ev} events={data.data.events} asg={data.data.asg} volIds={volById} onRoster={onRoster} reload={data.reload} />}
       <div className="tally">
         <div><b>{ev.needed ? `${rs.length}/${ev.needed}` : rs.length}</b><small>On roster</small></div>
         <div><b>{cnt("attended")}</b><small>Attended</small></div>
@@ -239,9 +243,9 @@ export function EventDetail() {
       />
 
       <Modal open={editing && !parent} onClose={() => setEditing(false)} labelledBy="ev-dlg-title">
-        {editing && !parent && <EventForm event={ev} onCancel={() => setEditing(false)}
+        {editing && !parent && <EventForm event={ev} laterWeeks={laterWeeksOf(ev, data.data.events)} onCancel={() => setEditing(false)}
           onSaved={() => { setEditing(false); toast("Saved"); void data.reload(); }}
-          onDeleted={() => { setEditing(false); toast(`Deleted ${ev.name}`); nav("/events"); }} />}
+          onDeleted={(n) => { setEditing(false); toast(deletedMsg(ev, n)); nav("/events"); }} />}
       </Modal>
       <Modal open={editing && !!parent} onClose={() => setEditing(false)} labelledBy="job-dlg-title">
         {editing && parent && <JobForm parent={parent} shifts={jobShifts} assignments={data.data.asg}
@@ -261,8 +265,8 @@ export function EventDetail() {
 }
 
 /** A big event with jobs and shifts (say the church picnic): every job, its shifts and who's on each. */
-function BigEvent({ ev, shifts, vols, asg, wait, startAdding, onStarted, reload }: {
-  ev: ChurchEvent; shifts: ChurchEvent[]; vols: Volunteer[]; asg: Assignment[]; wait: WaitlistEntry[];
+function BigEvent({ ev, shifts, events, vols, asg, wait, startAdding, onStarted, reload }: {
+  ev: ChurchEvent; shifts: ChurchEvent[]; events: ChurchEvent[]; vols: Volunteer[]; asg: Assignment[]; wait: WaitlistEntry[];
   startAdding: boolean; onStarted: () => void; reload: () => Promise<unknown>;
 }) {
   const api = useApi();
@@ -326,6 +330,7 @@ function BigEvent({ ev, shifts, vols, asg, wait, startAdding, onStarted, reload 
         <button className="linkbtn" type="button" onClick={() => setCopying(true)}>Copy to a new date</button>
       </div>
       {ev.notes && <p className="notes">{ev.notes}</p>}
+      <SeriesBox key={ev.id} ev={ev} events={events} reload={reload} />
       <div className="tally">
         <div><b>{needed ? `${filled}/${needed}` : filled}</b><small>On shifts</small></div>
         <div><b>{jobs.length}</b><small>{jobs.length === 1 ? "Job" : "Jobs"}</small></div>
@@ -423,14 +428,95 @@ function BigEvent({ ev, shifts, vols, asg, wait, startAdding, onStarted, reload 
           onSaved={(name) => { setJobFor(null); toast(jobShifts.length ? `Saved ${name}` : `Added ${name}`); void reload(); }} />}
       </Modal>
       <Modal open={editing} onClose={() => setEditing(false)} labelledBy="ev-dlg-title">
-        {editing && <EventForm event={ev} hasShifts={shifts.length > 0} onCancel={() => setEditing(false)}
+        {editing && <EventForm event={ev} hasShifts={shifts.length > 0} laterWeeks={laterWeeksOf(ev, events)} onCancel={() => setEditing(false)}
           onSaved={() => { setEditing(false); toast("Saved"); void reload(); }}
-          onDeleted={() => { setEditing(false); toast(`Deleted ${ev.name}`); nav("/events"); }} />}
+          onDeleted={(n) => { setEditing(false); toast(deletedMsg(ev, n)); nav("/events"); }} />}
       </Modal>
       <Modal open={copying} onClose={() => setCopying(false)} labelledBy="copy-dlg-title">
         {copying && <CopyEventForm event={ev} shiftCount={shifts.length} onCancel={() => setCopying(false)}
           onCopied={(newId) => { setCopying(false); toast(`Copied ${ev.name} with ${plural(shifts.length, "shift")}`); nav(`/events/${newId}`); }} />}
       </Modal>
     </div>
+  );
+}
+
+/** The weeks of an event's weekly series in date order (just the big events, never their shifts), or [] for a one-time event. */
+function seriesWeeks(ev: ChurchEvent, events: ChurchEvent[]): ChurchEvent[] {
+  if (!ev.series_id) return [];
+  return events.filter((e) => e.series_id === ev.series_id && !e.parent_id && e.date).sort((a, b) => a.date!.localeCompare(b.date!));
+}
+function laterWeeksOf(ev: ChurchEvent, events: ChurchEvent[]): number {
+  const weeks = seriesWeeks(ev, events);
+  const i = weeks.findIndex((e) => e.id === ev.id);
+  return i >= 0 ? weeks.length - 1 - i : 0;
+}
+const deletedMsg = (ev: ChurchEvent, n: number) => n > 1 ? `Deleted ${plural(n, "week")} of ${ev.name}` : `Deleted ${ev.name}`;
+const shortDate = (d: string) => { const p = dateParts(d); return `${p.mon} ${p.day}`; };
+
+/**
+ * The weekly-series box under an event's details: which week this is, the weeks before and after, "Add more weeks",
+ * and (for an ordinary event, given its roster) "Copy roster from" last week. A one-time upcoming event offers to repeat.
+ */
+function SeriesBox({ ev, events, asg, volIds, onRoster, reload }: {
+  ev: ChurchEvent; events: ChurchEvent[]; reload: () => Promise<unknown>;
+  /** Only for an ordinary event: lets this week copy last week's roster. */
+  asg?: Assignment[]; volIds?: Map<string, unknown>; onRoster?: Set<string>;
+}) {
+  const api = useApi();
+  const toast = useToast();
+  const [moreWeeks, setMoreWeeks] = useState<string | null>(null);
+  const weeks = seriesWeeks(ev, events);
+  const wk = weeks.findIndex((e) => e.id === ev.id);
+  const prevWeek: ChurchEvent | undefined = wk > 0 ? weeks[wk - 1] : undefined;
+  const nextWeek: ChurchEvent | undefined = wk >= 0 && wk < weeks.length - 1 ? weeks[wk + 1] : undefined;
+  const lastWeek = weeks.length ? weeks[weeks.length - 1] : ev;
+  const prevRoster = prevWeek && asg && volIds && onRoster ? [...new Set(asg
+    .filter((a) => a.event_id === prevWeek.id && a.status !== "cant_make_it" && volIds.has(a.volunteer_id) && !onRoster.has(a.volunteer_id))
+    .map((a) => a.volunteer_id))] : [];
+  const moreDefault = lastWeek.date ? addDays(lastWeek.date, 7 * 12) : "";
+
+  async function act(fn: () => Promise<unknown>) {
+    try { await fn(); await reload(); } catch (e) { toast(errText(e)); }
+  }
+
+  return (
+    <>
+      {weeks.length > 0 && wk >= 0 ? (
+        <div className="series">
+          <div className="minw0">
+            <b>Repeats every {weekday(ev.date!)}</b>
+            <span> · week {wk + 1} of {weeks.length}, through {longDate(lastWeek.date)}</span>
+          </div>
+          <div className="actions">
+            {prevWeek && <Link className="btn small" to={`/events/${prevWeek.id}`}>‹ {shortDate(prevWeek.date!)}</Link>}
+            {nextWeek && <Link className="btn small" to={`/events/${nextWeek.id}`}>{shortDate(nextWeek.date!)} ›</Link>}
+            {moreWeeks === null && <button className="btn small" type="button" onClick={() => setMoreWeeks(moreDefault)}>Add more weeks</button>}
+            {prevRoster.length > 0 && (
+              <button className="btn small" type="button" onClick={() => void act(async () => {
+                const n = await api.assign(ev.id, prevRoster); toast(`Copied ${plural(n, "person", "people")} from ${shortDate(prevWeek!.date!)}`);
+              })}>Copy roster from {shortDate(prevWeek!.date!)} ({plural(prevRoster.length, "person", "people")})</button>
+            )}
+            {prevRoster.length > 0 && <Tip align="right">Puts everyone from last week's roster on this week too (not people who said they can't make it). Anyone already here is skipped.</Tip>}
+          </div>
+        </div>
+      ) : ev.date && !isPast(ev.date) && moreWeeks === null && (
+        <div className="series quiet">
+          <span className="muted">Happens every week?</span>
+          <button className="btn small" type="button" onClick={() => setMoreWeeks(moreDefault)}>Repeat every {weekday(ev.date)}</button>
+        </div>
+      )}
+      {moreWeeks !== null && lastWeek.date && (
+        <form className="series addweeks" onSubmit={(e) => { e.preventDefault(); void act(async () => {
+          const n = await api.repeatWeekly(ev.id, moreWeeks); setMoreWeeks(null);
+          toast(n ? `Added ${plural(n, "week")}, through ${longDate(addDays(lastWeek.date!, 7 * n))}` : "No weeks added. Pick a later date.");
+        }); }}>
+          <label htmlFor="ev-more">Repeat every {weekday(lastWeek.date)} through</label>
+          <input id="ev-more" type="date" min={addDays(lastWeek.date, 7)} max={addDays(lastWeek.date, 371)} value={moreWeeks} onChange={(e) => setMoreWeeks(e.target.value)} />
+          <button className="btn primary small" type="submit" disabled={!moreWeeks}>Add weeks</button>
+          <button className="btn small" type="button" onClick={() => setMoreWeeks(null)}>Cancel</button>
+          <p className="hint">New weeks copy the latest week's details{events.some((e) => e.parent_id === lastWeek.id) ? ", jobs and shifts" : ""}, with nobody on them yet.</p>
+        </form>
+      )}
+    </>
   );
 }

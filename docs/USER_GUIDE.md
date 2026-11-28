@@ -58,6 +58,8 @@ Click **Edit my card**, change anything, and click **Save my card**.
 
 Under **Where you're scheduled** you'll see each upcoming event with its date, time, place and any notes from the coordinator. Past events are listed under **Past** with "You served" or another status, and the page thanks you for how many times you've served.
 
+If you need volunteer hours for Confirmation, National Honor Society or school, look under **Your service hours**. It adds up the hours from every event a coordinator marked you as attending, for this school year or all time. Click **Print my hours** and ask a coordinator to sign the page.
+
 ### If you can't make it
 
 1. Next to the event, click **Can't make it**.
@@ -149,11 +151,42 @@ An ordinary event can be turned into one with jobs later: open it and click **Sp
 ### Copying an event to a new date
 Click **Copy to a new date** on any event to reuse it, for example next year's picnic. The copy gets the same details and every job and shift, but nobody on it, and sign-up starts closed so you can check it before opening it. The name's year moves forward on its own if it has one.
 
+### Weekly events (like Sunday lectors or ushers)
+
+For something that happens every week, make it once and let the app repeat it:
+
+1. Click **+ New event or project**, fill it in with the date of the first week, and tick **Repeats every week**.
+2. Pick the **Last week** (it starts about three months out, and can go up to a year). The form tells you how many events it will make, for example "Makes 13 events, one every Sunday".
+3. Click **Save**. Each week is its own event, marked **Weekly** in the list, with its own roster, sign-ups and attendance.
+
+On any week's page, a box shows "Repeats every Sunday · week 3 of 13":
+
+- The date buttons move to the previous or next week.
+- **Copy roster from …** puts everyone from last week's roster on this week (not people who said they can't make it). Handy when the same team serves every week.
+- **Add more weeks** carries the schedule on past the last week.
+
+When you **Edit details** on a week, **Also change the later weeks** is ticked, so a new time or place applies from that week on. Earlier weeks, dates and rosters stay as they are. Untick it to change only that week. **Delete** asks whether to delete **Only this week** or **This and all later weeks**.
+
+Already have a one-time event that turns out to be weekly? Open it and click **Repeat every …** under its details.
+
+Weekly events can have jobs and shifts too. Make the event with **Jobs and time shifts**, add its jobs, then click **Repeat every …** on its page. Every new week gets the same jobs and shifts, with nobody on them yet. (Copy roster from last week is only for events with one list of volunteers.)
+
 ### After the event: who came
 
 Open the event (past events are listed under **Past · mark attendance**). For each person on the roster, click **Attended** or **Missed**, or click **Mark all attended** and fix the few who didn't come. This builds each volunteer's "served" count.
 
 On any event you can also **Print sign-in sheet**, **Download roster**, **Copy roster emails**, **Edit details**, or remove someone with the **x**. If someone pressed Can't make it, they show in red with **Put back on roster** in case plans change again.
+
+### Service hours for students
+
+Students often need volunteer hours for Confirmation, National Honor Society or school. The app adds them up from the attendance you mark, so nobody has to tally paper sign-in sheets.
+
+- **Set the hours on the event.** When you make or edit an event, fill in **Service hours** (like 3 or 2.5). Leave it empty and the app counts the length of the event's time, so "9:00 am – noon" is 3 hours. A time like "After 9:00 Mass" can't be counted, so set the hours for those. Each shift of a big event counts its own hours.
+- **Mark who came.** Only people marked **Attended** earn hours.
+- **Open Service hours** in the menu. Pick the dates (**This school year** starts August 1) or type your own, and find the student by name. The page warns you about any event people attended that has no hours yet, with a link to fix it.
+- **Print the summary.** Click **Details & print**, then **Print summary to sign**. The page lists each event, its date and hours, the total, and lines for a coordinator's signature, printed name and date. **Download spreadsheet** gives everyone's totals for the dates you picked.
+
+Students can see their own total under **Your service hours** on their page, and print the same summary to bring to a coordinator for a signature.
 
 ### Follow-ups: your to-do list
 

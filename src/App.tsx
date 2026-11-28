@@ -15,6 +15,7 @@ import { Directory } from "./pages/Directory";
 import { Events } from "./pages/Events";
 import { EventDetail } from "./pages/EventDetail";
 import { Followups } from "./pages/Followups";
+import { Hours } from "./pages/Hours";
 import { Manage } from "./pages/Manage";
 import { Churches } from "./pages/Churches";
 import { Help, helpRoleOf } from "./pages/Help";
@@ -121,6 +122,7 @@ function Shell() {
       { to: "/volunteers", label: "Volunteers", icon: "people" },
       { to: "/events", label: "Events & projects", icon: "calendar" },
       { to: "/followups", label: "Follow-ups", icon: "check" },
+      { to: "/hours", label: "Service hours", icon: "clock" },
     ] : []),
     ...(church ? [{ to: "/me", label: staff ? "My card" : "My volunteer page", icon: "card" }] : []),
     ...(staff ? [{ to: "/manage", label: "Manage", icon: "settings" }] : []),
@@ -181,6 +183,7 @@ function Shell() {
           {staff && <Route path="/events" element={<Events />} />}
           {staff && <Route path="/events/:id" element={<EventDetail />} />}
           {staff && <Route path="/followups" element={<Followups />} />}
+          {staff && <Route path="/hours" element={<Hours />} />}
           {staff && <Route path="/manage" element={<Manage />} />}
           {session.isPlatformAdmin && <Route path="/churches" element={<Churches />} />}
           <Route path="/help" element={<Help />} />

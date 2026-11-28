@@ -587,6 +587,32 @@ delete from profiles where id = '00000000-0000-0000-0000-0000000000a3';
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000a3';
 set role authenticated;
 
+-- Service hours: staff set an event's hours (0.25 to 24); volunteers read them on their own events but can't change them
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+update events set hours = 2.5 where name = 'Pierogi batch';
+select pg_temp.expect((select hours from events where name = 'Pierogi batch') = 2.5, 'a coordinator sets an event''s service hours');
+do $$ begin
+  begin update events set hours = 25 where name = 'Pierogi batch'; raise exception 'FAIL: 25 hours accepted';
+  exception when check_violation then null; end;
+  begin update events set hours = 0 where name = 'Pierogi batch'; raise exception 'FAIL: 0 hours accepted';
+  exception when check_violation then null; end;
+end $$;
+update events set hours = null where name = 'Pierogi batch';
+select pg_temp.expect((select hours from events where name = 'Pierogi batch') is null, 'hours can be cleared to count from the time');
+update events set hours = 3 where name = 'Pierogi batch';
+select copy_event((select id from events where name = 'Pierogi batch'), '2031-01-01', 'Pierogi batch copy');
+select pg_temp.expect((select hours from events where name = 'Pierogi batch copy') = 3, 'copying an event keeps its service hours');
+delete from events where name = 'Pierogi batch copy';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select pg_temp.expect((select hours from events where name = 'Pierogi batch') = 3, 'a volunteer sees the hours of an event they are on');
+do $$ begin
+  update events set hours = 10 where name = 'Pierogi batch';
+  if found then raise exception 'FAIL: volunteer changed an event''s hours'; end if;
+end $$;
+reset role;
+
 -- platform owner can delete a church; everything in it goes with it
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a0');
 delete from churches where slug = 'st-two';
@@ -601,6 +627,66 @@ set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 select pg_temp.expect((select count(*) from churches) = 1, 'a volunteer sees only their own church');
 select pg_temp.expect((select count(*) from church_by_slug('st-three')) = 1, 'a church link shows that church');
+-- Weekly repeating events: copies of the series' latest week, one per week, sharing series_id
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into events (church_id, name, date, time, needed, open_signup, hours)
+  select id, 'Sunday lectors', '2030-01-06', '8:45 am', 2, true, 1.5 from churches where slug = 'st-one';
+insert into events (church_id, name) select id, 'Undated event' from churches where slug = 'st-one';
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Sunday lectors'), '2030-01-29') = 3, 'repeat_weekly adds the following weeks through the date');
+select pg_temp.expect((select count(*) = 4 and count(distinct series_id) = 1 and bool_and(series_id is not null)
+  and string_agg(date::text, ',' order by date) = '2030-01-06,2030-01-13,2030-01-20,2030-01-27'
+  and bool_and(time = '8:45 am' and needed = 2 and open_signup) from events where name = 'Sunday lectors'),
+  'the weeks are one series, a week apart, with the same details');
+select pg_temp.expect((select bool_and(hours = 1.5) from events where name = 'Sunday lectors'), 'every week keeps the service hours');
+update events set time = '8:40 am' where name = 'Sunday lectors' and date = '2030-01-27';
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Sunday lectors' and date = '2030-01-13'), '2030-02-10') = 2,
+  'repeating any week again adds weeks after the last one');
+select pg_temp.expect((select string_agg(time, ',' order by date) from events where name = 'Sunday lectors' and date > '2030-01-27') = '8:40 am,8:40 am',
+  'new weeks copy the latest week');
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Sunday lectors' and date = '2030-01-06'), '2030-01-01') = 0, 'a date before the next week adds nothing');
+do $$ begin
+  begin perform repeat_weekly((select id from events where name = 'Sunday lectors' limit 1), '2032-01-01');
+    raise exception 'FAIL: repeated for more than a year';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform repeat_weekly((select id from events where name = 'Undated event'), '2030-03-01');
+    raise exception 'FAIL: repeated an event with no date';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+-- a weekly event with jobs and shifts: every new week gets the same shifts, nobody on them
+insert into events (church_id, name, date, open_signup)
+  select id, 'Weekly fish fry', '2030-03-01', true from churches where slug = 'st-one';
+select save_job((select id from events where name = 'Weekly fish fry'), '', 'Kitchen', '', '[{"time": "4-6", "needed": 2}, {"time": "6-8", "needed": 3}]'::jsonb);
+insert into assignments (church_id, event_id, volunteer_id)
+  select e.church_id, e.id, v.id from events e, volunteers v where e.name = 'Kitchen' and e.time = '4-6' and v.name = 'Card Person';
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Weekly fish fry'), '2030-03-15') = 2, 'a weekly event with shifts repeats');
+select pg_temp.expect((select count(*) from events s join events p on p.id = s.parent_id
+   where p.name = 'Weekly fish fry' and p.date > '2030-03-01') = 4
+  and (select bool_and(s.date = p.date and s.open_signup and s.series_id is null) from events s join events p on p.id = s.parent_id where p.name = 'Weekly fish fry')
+  and (select bool_and(open_signup and series_id is not null) from events where name = 'Weekly fish fry'),
+  'each new week gets the same jobs and shifts on its own date, open for sign-up like the first');
+select pg_temp.expect((select count(*) from assignments a join events s on s.id = a.event_id where s.name = 'Kitchen') = 1,
+  'nobody is put on the new weeks'' shifts');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$ begin
+  begin perform repeat_weekly((select id from events where name = 'Sunday lectors' limit 1), '2030-03-01');
+    raise exception 'FAIL: another church repeated the event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+select pg_temp.expect((select count(*) from events where name = 'Sunday lectors') = 6, 'another church cannot add weeks');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ declare ev uuid; begin
+  reset role; ev := (select id from events where name = 'Sunday lectors' limit 1); set role authenticated;
+  begin perform repeat_weekly(ev, '2030-03-01');
+    raise exception 'FAIL: a volunteer repeated an event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+select pg_temp.expect((select count(*) from events where name = 'Sunday lectors') = 6, 'volunteers cannot add weeks');
+set role authenticated;
+
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a0');
 select pg_temp.expect((select count(*) from churches) = 2, 'the platform owner sees every church');
 select pg_temp.as_user('');

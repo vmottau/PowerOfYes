@@ -29,11 +29,11 @@ Make it easier to run month after month.
 |---|---|---|---|---|
 | 6a | **Big events with jobs and time shifts** (done) | **Built.** One event like the church picnic holds jobs (raffle tickets, BBQ booth, cleanup), each with time shifts (12–3, 3–6, 6–9). Each shift has its own spots, sign-up, waitlist, roster and reminders. Simple events keep one list of volunteers. | High | M |
 | 6b | **Copy an event to a new date** (done) | **Built.** Copy any event, with all its jobs and shifts but no volunteers, so next year's picnic takes a minute. | High | S |
-| 7 | **Repeating events** | Weekly Mass ministries (lectors, ushers, Eucharistic ministers) mean creating the same event over and over. "Repeat every Sunday until…" plus "copy last week's roster". | High | M |
+| 7 | **Repeating events** (done) | **Built.** Weekly Mass ministries (lectors, ushers, Eucharistic ministers) mean creating the same event over and over. "Repeat every Sunday until…" plus "copy last week's roster". Each week is its own event with its own roster; edits and deletes can apply to "this and later weeks". | High | M |
 | 8 | **Add to calendar** | A button on each scheduled event that downloads a calendar file (.ics) for Google, Apple or Outlook calendars. Later, a personal calendar feed that updates itself. | Medium | S |
 | 9 | **Volunteer availability** | Let volunteers say which days/times they can serve ("weekday mornings", "not in July"), and show that when coordinators pick people. Cuts down on asking people who can't come. | Medium | M |
 | 10 | **Reports: who served, how often** | Attendance by ministry and by season, most active volunteers, people who signed up but never served (great follow-up list). The data is already there from attendance marks. | Medium | M |
-| 11 | **Service hours** | Add hours to events and total them per volunteer, with a printable certificate. Confirmation students, NHS and scouts need this. | Medium | M |
+| 11 | **Service hours** (done) | **Built.** Each event has a **Service hours** field (left empty, it counts the length of the time, like "9:00 am – noon" = 3). Everyone marked Attended earns those hours; each shift of a big event counts its own hours. The **Service hours** page totals them per volunteer for any dates (school year, calendar year, all time), downloads a spreadsheet, and prints a one-page summary with lines for a coordinator to sign. Students see and print their own hours on their page. Confirmation students, NHS and scouts need this. | Medium | M |
 | 12 | **Bulk import of paper cards** (done) | Typing cards one at a time is slow for the first big batch. Upload a spreadsheet (the parish types the cards into Excel once) and the app adds everyone, skipping duplicate emails. | High (once) | M |
 | 13 | **Duplicate detection** | When someone types a paper card that matches an existing name or phone, warn before saving and offer to merge. Today only matching emails are linked. | Medium | S |
 | 14 | **Text-message reminders (SMS)** | Many older parishioners read texts but not email. Same as #2 over SMS via Twilio. Costs a little per message, and needs opt-in consent. | High | L |
@@ -65,4 +65,4 @@ Good ideas once the basics are humming.
 1. Volunteers sign up themselves (#1) and "can't make it" (#3), together.
 2. Email reminders (#2).
 3. The quick wins: message a group (#4), CSV export (#5), print rosters (#6), add to calendar (#8).
-4. Repeating events (#7) and bulk import (#12), before rolling out to more ministries.
+4. Repeating events (#7, built) and bulk import (#12, built), before rolling out to more ministries.

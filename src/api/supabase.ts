@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Api, Assignment, AttendanceStatus, Branding, Church, ChurchEvent, ChurchSettings, EventInput, Followup, FollowupInput, Invite,
-  Membership, Ministry, MyAssignment, OpenEvent, Profile, Role, SentEmail, Session, Volunteer, VolunteerInput, WaitlistEntry,
+  Membership, Ministry, MyAssignment, OpenEvent, Profile, Role, SentEmail, SeriesChanges, Session, Volunteer, VolunteerInput, WaitlistEntry,
 } from "./types";
 import { pickCurrentChurch, rememberChurch } from "./churchChoice";
 
@@ -134,7 +134,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       if (!user) return [];
       const me = check(await sb.from("volunteers").select("id").eq("church_id", cid()).eq("user_id", user.id).maybeSingle()) as { id: string } | null;
       if (!me) return [];
-      const rows = check(await sb.from("assignments").select("*, events(*)").eq("volunteer_id", me.id)) as unknown as
+      const rows = await allRows((a, b) => sb.from("assignments").select("*, events(*)").eq("volunteer_id", me.id).order("id").range(a, b)) as unknown as
         (Assignment & { events: ChurchEvent | null })[];
       const list = rows.filter((r) => r.events).map(({ events, ...a }) => ({ assignment: a, event: events! }));
       // the big events their shifts belong to
@@ -203,6 +203,24 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
 
     async deleteEvent(id) {
       check(await sb.from("events").delete().eq("id", id));
+    },
+
+    async repeatWeekly(eventId, until) {
+      return check(await sb.rpc("repeat_weekly", { event: eventId, until })) as number;
+    },
+
+    async updateLaterWeeks(eventId, changes: SeriesChanges) {
+      const ev = check(await sb.from("events").select("series_id, date").eq("id", eventId).single()) as Pick<ChurchEvent, "series_id" | "date">;
+      if (!ev.series_id || !ev.date) return 0;
+      const rows = check(await sb.from("events").update(changes).eq("church_id", cid()).eq("series_id", ev.series_id).is("parent_id", null).gt("date", ev.date).select("id")) as unknown[];
+      return rows.length;
+    },
+
+    async deleteThisAndLaterWeeks(eventId) {
+      const ev = check(await sb.from("events").select("series_id, date").eq("id", eventId).single()) as Pick<ChurchEvent, "series_id" | "date">;
+      if (!ev.series_id || !ev.date) { check(await sb.from("events").delete().eq("id", eventId)); return 1; }
+      const rows = check(await sb.from("events").delete().eq("church_id", cid()).eq("series_id", ev.series_id).is("parent_id", null).gte("date", ev.date).select("id")) as unknown[];
+      return rows.length;
     },
 
     async listAssignments() {

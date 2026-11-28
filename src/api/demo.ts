@@ -5,7 +5,7 @@ import { DEFAULT_MINISTRIES } from "../lib/ministries";
 import { DEFAULT_BRANDING } from "../lib/brandingDefaults";
 import { pickCurrentChurch, rememberChurch } from "./churchChoice";
 import { cantMakeItNote } from "../lib/cantMakeIt";
-import { todayISO } from "../lib/format";
+import { addDays, todayISO } from "../lib/format";
 import { eventTitle } from "../lib/shifts";
 
 /**
@@ -35,12 +35,23 @@ interface Store {
   sessionUserId: string | null;
 }
 
-const KEY = "pov-demo-v6";
+const KEY = "pov-demo-v8";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const iso = (daysFromNow: number) => {
   const d = new Date(Date.now() + daysFromNow * 86400000);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+
+/** The next `n` Sundays (starting this week's), as YYYY-MM-DD. */
+function sundays(n: number): string[] {
+  const d = new Date(); const ahead = (7 - d.getDay()) % 7;
+  return Array.from({ length: n }, (_, i) => iso(ahead + 7 * i));
+}
+/** A weekly series: greeters and ushers for Sunday 9:00 Mass for the next four Sundays. */
+function lectorWeeks(church_id: string): Row<ChurchEvent>[] {
+  const series_id = uid();
+  return sundays(4).map((date) => ({ id: uid(), church_id, name: "Example: Greeters & ushers, 9:00 Mass", date, time: "8:30 am", place: "Church doors", area: "greeter-usher", needed: 3, notes: "Pick up the bulletins in the narthex.", open_signup: false, series_id }));
+}
 
 function seed(): Store {
   const now = new Date().toISOString();
@@ -56,13 +67,19 @@ function seed(): Store {
     v(c1.id, "Example: Cara Demo", "cara@example.org", ["childrens-liturgy", "movie-night"]),
     v(c1.id, "Example: Dan Placeholder", "dan@example.org", ["pierogies", "craft-flea"], { phone: "555-010-0104" }),
     v(c2.id, "Example: Grace Volunteer", "gv@example.org", ["potluck"]),
+    v(c1.id, "Example: Eli Student", "eli@example.org", ["pancake"], { phone: "555-010-0105", notes: "Confirmation class: needs 20 service hours by May." }),
   ];
   const events: Row<ChurchEvent>[] = [
     { id: uid(), church_id: c1.id, name: "Example: Fall pierogi batch", date: iso(9), time: "8:00 am – noon", place: "Parish hall kitchen", area: "pierogies", needed: 6, notes: "", open_signup: false },
     { id: uid(), church_id: c1.id, name: "Example: Pancake breakfast", date: iso(-12), time: "After 9:00 Mass", place: "Parish hall", area: "pancake", needed: 4, notes: "", open_signup: false },
     { id: uid(), church_id: c1.id, name: "Example: Movie night setup", date: iso(16), time: "5:00 pm", place: "Parish lawn", area: "movie-night", needed: 3, notes: "Help set up the screen and chairs.", open_signup: true },
+    ...lectorWeeks(c1.id),
     { id: uid(), church_id: c2.id, name: "Example: Harvest potluck", date: iso(5), time: "6:00 pm", place: "Fellowship hall", area: "potluck", needed: 8, notes: "", open_signup: true },
   ];
+  // past events a Confirmation student served at: one with hours from its time, one with hours set
+  const cleanup: Row<ChurchEvent> = { id: uid(), church_id: c1.id, name: "Example: Parish grounds cleanup", date: iso(-30), time: "1:00 – 4:00 pm", place: "Parish grounds", area: null, needed: 10, notes: "", open_signup: false };
+  const pantry: Row<ChurchEvent> = { id: uid(), church_id: c1.id, name: "Example: Food pantry sorting", date: iso(-20), time: "9:30 am", place: "Pantry", area: null, needed: 5, notes: "", open_signup: false, hours: 2.5 };
+  events.push(cleanup, pantry);
   // a big event with jobs and shifts
   const picnic: Row<ChurchEvent> = { id: uid(), church_id: c1.id, name: "Example: Church picnic", date: iso(23), time: "Noon – 9:00 pm", place: "Parish grounds", area: null, needed: null, notes: "Wear your parish T-shirt.", open_signup: true, parent_id: null };
   const shift = (name: string, time: string, needed: number | null, sort: number, notes = ""): Row<ChurchEvent> =>
@@ -76,6 +93,11 @@ function seed(): Store {
     { id: uid(), church_id: c1.id, event_id: events[0].id, volunteer_id: volunteers[0].id, status: "assigned", cant_reason: "", cant_at: null },
     { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[0].id, status: "attended", cant_reason: "", cant_at: null },
     { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[3].id, status: "missed", cant_reason: "", cant_at: null },
+    // Eli, a Confirmation student, has service hours: 3 from the cleanup's time, 2.5 set on the pantry, and the breakfast (no hours yet)
+    { id: uid(), church_id: c1.id, event_id: cleanup.id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: pantry.id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: cleanup.id, volunteer_id: volunteers[0].id, status: "attended", cant_reason: "", cant_at: null },
   ];
   const followups: Row<Followup>[] = [
     { id: uid(), church_id: c1.id, volunteer_id: volunteers[1].id, note: "Call about greeting at the 10:30 Mass", due: iso(-1), assigned_to: null, done: false, done_at: null, created_at: now },
@@ -132,6 +154,8 @@ export function createDemoApi(): Api {
   const isOver = (date: string | null) => !!date && date < todayISO();
   const shiftsOf = (eventId: string) => s.events.filter((e) => e.parent_id === eventId);
   const hasShifts = (eventId: string) => s.events.some((e) => e.parent_id === eventId);
+  /** The weeks of a weekly series (big events only, never shifts), in date order. */
+  const weeksOf = (seriesId: string) => mine(s.events).filter((e) => e.series_id === seriesId && !e.parent_id && e.date).sort((a, b) => a.date!.localeCompare(b.date!));
   // Same as the events_inherit and events_sync_shifts triggers: a shift has its big event's date, place, area and sign-up.
   const inherit = (e: Row<ChurchEvent>) => {
     const p = e.parent_id ? s.events.find((x) => x.id === e.parent_id && x.church_id === e.church_id) : null;
@@ -406,6 +430,49 @@ export function createDemoApi(): Api {
         inherit(c); s.events.push(c);
       }
       save(); return out(copy.id);
+    },
+    // Same rules as repeat_weekly() in schema.sql: each new week is a copy of the latest week, with its jobs and shifts.
+    async repeatWeekly(eventId, until) {
+      requireStaff();
+      const ev = mine(s.events).find((e) => e.id === eventId);
+      if (!ev) throw new Error("That event could not be found.");
+      if (ev.parent_id) throw new Error("Repeat the whole event, not one of its shifts.");
+      if (!ev.date) throw new Error("Give the event a date first, so the app knows which day it repeats on.");
+      const sid = ev.series_id ?? uid();
+      ev.series_id = sid;
+      const last = weeksOf(sid).at(-1)!;
+      if (until > addDays(last.date!, 371)) throw new Error("Add up to a year of weeks at a time.");
+      let n = 0;
+      for (let d = addDays(last.date!, 7); d <= until; d = addDays(d, 7)) {
+        const copy: Row<ChurchEvent> = { ...last, id: uid(), date: d, series_id: sid, parent_id: null };
+        s.events.push(copy);
+        for (const sh of shiftsOf(last.id)) { const c: Row<ChurchEvent> = { ...sh, id: uid(), parent_id: copy.id, series_id: null }; inherit(c); s.events.push(c); }
+        n++;
+      }
+      save(); return out(n);
+    },
+    async updateLaterWeeks(eventId, changes) {
+      requireStaff();
+      const ev = mine(s.events).find((e) => e.id === eventId);
+      if (!ev?.series_id || !ev.date || ev.parent_id) return out(0);
+      const later = weeksOf(ev.series_id).filter((e) => e.date! > ev.date!);
+      for (const e of later) {
+        Object.assign(e, changes, hasShifts(e.id) ? { needed: null } : {});
+        fillFromWaitlist(e.id);
+        for (const sh of shiftsOf(e.id)) { inherit(sh); fillFromWaitlist(sh.id); }
+      }
+      save(); return out(later.length);
+    },
+    async deleteThisAndLaterWeeks(eventId) {
+      requireStaff();
+      const ev = mine(s.events).find((e) => e.id === eventId);
+      if (!ev) return out(0);
+      const weeks = ev.series_id && ev.date && !ev.parent_id ? weeksOf(ev.series_id).filter((e) => e.date! >= ev.date!) : [ev];
+      const gone = new Set(weeks.flatMap((w) => [w.id, ...shiftsOf(w.id).map((e) => e.id)]));
+      s.events = s.events.filter((e) => !gone.has(e.id));
+      s.assignments = s.assignments.filter((a) => !gone.has(a.event_id));
+      s.waitlist = waitlist().filter((w) => !gone.has(w.event_id));
+      save(); return out(weeks.length);
     },
     async listAssignments() { requireStaff(); return out(mine(s.assignments).map(strip)); },
     async assign(eventId, ids) {

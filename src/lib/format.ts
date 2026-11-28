@@ -26,3 +26,13 @@ export function dateParts(iso: string | null): { mon: string; day: string } {
   return { mon: MON[m - 1], day: String(d) };
 }
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+/** The date `days` after a YYYY-MM-DD date, as YYYY-MM-DD (no time zone surprises). */
+export function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+/** "Sunday" for a YYYY-MM-DD date. */
+export function weekday(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return DOW[new Date(y, m - 1, d).getDay()];
+}

@@ -3,8 +3,10 @@ import { useApi, type MyAssignment, type OpenEvent, type VolunteerInput } from "
 import { PageHeader, useAppState } from "../App";
 import { VolunteerFields, validateVolunteer } from "../components/VolunteerFields";
 import { Modal } from "../components/Modal";
-import { dateParts, isPast, longDate, plural } from "../lib/format";
+import { dateParts, isPast, longDate, plural, todayISO } from "../lib/format";
 import { errText, useLoad, useToast } from "../lib/hooks";
+import { HoursSheet } from "../components/HoursSheet";
+import { fmtHours, schoolYearStart, serviceLines, totalHours } from "../lib/hours";
 import { jobsOf } from "../lib/shifts";
 
 /** "Church picnic: Raffle tickets, 12–3 pm" for a shift, the plain name otherwise. */
@@ -27,6 +29,7 @@ export function MyPage() {
   const [warn, setWarn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cantFor, setCantFor] = useState<MyAssignment | null>(null);
+  const [hoursSince, setHoursSince] = useState<"school" | "all">("school");
 
   useEffect(() => {
     if (me.data) setForm({ name: me.data.name, phone: me.data.phone, email: me.data.email, ministries: me.data.ministries });
@@ -89,6 +92,9 @@ export function MyPage() {
   const openList = (open.data ?? []).filter((x) => !isPast(x.date)
     && (!cantIds.has(x.id) || x.my_place != null || (x.needed != null && x.taken >= x.needed)));
   const served = items.filter((x) => x.assignment.status === "attended").length;
+  const hoursFrom = hoursSince === "school" ? schoolYearStart(todayISO()) : "";
+  const myLines = me.data ? serviceLines(me.data.id, items.map((x) => x.assignment), items.flatMap((x) => x.parent ? [x.event, x.parent] : [x.event]), hoursFrom, "") : [];
+  const myTotal = totalHours(myLines);
   // shifts of the same big event are shown together, one job at a time
   const openGroups: { parent_id: string | null; parent_name: string; parent_notes: string; date: string | null; place: string; area: string | null; items: OpenEvent[] }[] = [];
   for (const ev of openList) {
@@ -233,6 +239,35 @@ export function MyPage() {
               </div>
             </>
           )}
+        </section>
+      )}
+
+      {me.data && served > 0 && (
+        <section className="sect" aria-labelledby="hours-title">
+          <div className="evhead"><h2 id="hours-title">Your service hours</h2>
+            <select className="input" style={{ width: "auto" }} aria-label="Which hours" value={hoursSince} onChange={(e) => setHoursSince(e.target.value as "school" | "all")}>
+              <option value="school">This school year</option>
+              <option value="all">All time</option>
+            </select>
+          </div>
+          <div className="card pad">
+            <div className="hourstotal"><b>{fmtHours(myTotal)}</b><span>{myTotal === 1 ? "hour" : "hours"} at {plural(myLines.length, "event")}{hoursSince === "school" ? " this school year" : ""}</span></div>
+            {myLines.length > 0 && (
+              <>
+                <ul className="hourlines">
+                  {myLines.map((l) => (
+                    <li key={l.event.id}><span>{l.title} <span className="muted">· {longDate(l.event.date)}</span></span>
+                      <span>{l.hours == null ? <span className="est">hours not set yet</span> : fmtHours(l.hours)}</span></li>
+                  ))}
+                </ul>
+                <div className="formfoot">
+                  <p className="muted">Need these for school, Confirmation or National Honor Society? Print this list and ask a coordinator to sign it.</p>
+                  <div className="right"><button className="btn small" type="button" onClick={() => window.print()}>Print my hours</button></div>
+                </div>
+                <HoursSheet name={me.data.name} lines={myLines} from={hoursFrom} />
+              </>
+            )}
+          </div>
         </section>
       )}
 

@@ -35,7 +35,7 @@ interface Store {
   sessionUserId: string | null;
 }
 
-const KEY = "pov-demo-v7";
+const KEY = "pov-demo-v8";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const iso = (daysFromNow: number) => {
   const d = new Date(Date.now() + daysFromNow * 86400000);
@@ -67,6 +67,7 @@ function seed(): Store {
     v(c1.id, "Example: Cara Demo", "cara@example.org", ["childrens-liturgy", "movie-night"]),
     v(c1.id, "Example: Dan Placeholder", "dan@example.org", ["pierogies", "craft-flea"], { phone: "555-010-0104" }),
     v(c2.id, "Example: Grace Volunteer", "gv@example.org", ["potluck"]),
+    v(c1.id, "Example: Eli Student", "eli@example.org", ["pancake"], { phone: "555-010-0105", notes: "Confirmation class: needs 20 service hours by May." }),
   ];
   const events: Row<ChurchEvent>[] = [
     { id: uid(), church_id: c1.id, name: "Example: Fall pierogi batch", date: iso(9), time: "8:00 am – noon", place: "Parish hall kitchen", area: "pierogies", needed: 6, notes: "", open_signup: false },
@@ -75,6 +76,10 @@ function seed(): Store {
     ...lectorWeeks(c1.id),
     { id: uid(), church_id: c2.id, name: "Example: Harvest potluck", date: iso(5), time: "6:00 pm", place: "Fellowship hall", area: "potluck", needed: 8, notes: "", open_signup: true },
   ];
+  // past events a Confirmation student served at: one with hours from its time, one with hours set
+  const cleanup: Row<ChurchEvent> = { id: uid(), church_id: c1.id, name: "Example: Parish grounds cleanup", date: iso(-30), time: "1:00 – 4:00 pm", place: "Parish grounds", area: null, needed: 10, notes: "", open_signup: false };
+  const pantry: Row<ChurchEvent> = { id: uid(), church_id: c1.id, name: "Example: Food pantry sorting", date: iso(-20), time: "9:30 am", place: "Pantry", area: null, needed: 5, notes: "", open_signup: false, hours: 2.5 };
+  events.push(cleanup, pantry);
   // a big event with jobs and shifts
   const picnic: Row<ChurchEvent> = { id: uid(), church_id: c1.id, name: "Example: Church picnic", date: iso(23), time: "Noon – 9:00 pm", place: "Parish grounds", area: null, needed: null, notes: "Wear your parish T-shirt.", open_signup: true, parent_id: null };
   const shift = (name: string, time: string, needed: number | null, sort: number, notes = ""): Row<ChurchEvent> =>
@@ -88,6 +93,11 @@ function seed(): Store {
     { id: uid(), church_id: c1.id, event_id: events[0].id, volunteer_id: volunteers[0].id, status: "assigned", cant_reason: "", cant_at: null },
     { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[0].id, status: "attended", cant_reason: "", cant_at: null },
     { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[3].id, status: "missed", cant_reason: "", cant_at: null },
+    // Eli, a Confirmation student, has service hours: 3 from the cleanup's time, 2.5 set on the pantry, and the breakfast (no hours yet)
+    { id: uid(), church_id: c1.id, event_id: cleanup.id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: pantry.id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: events[1].id, volunteer_id: volunteers[5].id, status: "attended", cant_reason: "", cant_at: null },
+    { id: uid(), church_id: c1.id, event_id: cleanup.id, volunteer_id: volunteers[0].id, status: "attended", cant_reason: "", cant_at: null },
   ];
   const followups: Row<Followup>[] = [
     { id: uid(), church_id: c1.id, volunteer_id: volunteers[1].id, note: "Call about greeting at the 10:30 Mass", due: iso(-1), assigned_to: null, done: false, done_at: null, created_at: now },

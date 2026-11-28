@@ -134,7 +134,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       if (!user) return [];
       const me = check(await sb.from("volunteers").select("id").eq("church_id", cid()).eq("user_id", user.id).maybeSingle()) as { id: string } | null;
       if (!me) return [];
-      const rows = check(await sb.from("assignments").select("*, events(*)").eq("volunteer_id", me.id)) as unknown as
+      const rows = await allRows((a, b) => sb.from("assignments").select("*, events(*)").eq("volunteer_id", me.id).order("id").range(a, b)) as unknown as
         (Assignment & { events: ChurchEvent | null })[];
       const list = rows.filter((r) => r.events).map(({ events, ...a }) => ({ assignment: a, event: events! }));
       // the big events their shifts belong to

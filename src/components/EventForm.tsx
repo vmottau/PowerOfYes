@@ -4,6 +4,7 @@ import { useAppState } from "../App";
 import { errText } from "../lib/hooks";
 import { addDays, longDate, plural, weekday } from "../lib/format";
 import { Tip } from "./Tip";
+import { fmtHours, hoursFromTime } from "../lib/hours";
 
 interface Props {
   event: ChurchEvent | null;
@@ -35,8 +36,9 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
   const api = useApi();
   const { ministries } = useAppState();
   const [f, setF] = useState<EventInput>(event
-    ? { name: event.name, date: event.date, time: event.time, place: event.place, area: event.area, needed: event.needed, notes: event.notes, open_signup: !!event.open_signup }
-    : { name: "", date: null, time: "", place: "", area: defaultArea ?? null, needed: null, notes: "", open_signup: false });
+    ? { name: event.name, date: event.date, time: event.time, place: event.place, area: event.area, needed: event.needed, notes: event.notes, open_signup: !!event.open_signup, hours: event.hours ?? null }
+    : { name: "", date: null, time: "", place: "", area: defaultArea ?? null, needed: null, notes: "", open_signup: false, hours: null });
+  const [hoursText, setHoursText] = useState(f.hours != null ? fmtHours(Number(f.hours)) : "");
   // a new event: one list of volunteers, or jobs and time shifts (added on the event's page after saving)
   const [kind, setKind] = useState<"simple" | "jobs">(hasShifts ? "jobs" : "simple");
   const jobs = kind === "jobs";
@@ -55,12 +57,14 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!f.name.trim()) { setWarn("Give the event or project a name."); return; }
+    const h = !jobs && hoursText.trim() ? Number(hoursText.replace(",", ".")) : null;
+    if (h !== null && !(Number.isFinite(h) && Math.round(h * 100) > 0 && h <= 24)) { setWarn("Service hours should be a number from 0.25 to 24, like 3 or 2.5. Leave it empty to count from the time."); return; }
     if (!event && !jobs && weekly && !f.date) { setWarn("Pick the date of the first week, so the app knows which day it repeats on."); return; }
     if (repeats && untilDate < f.date!) { setWarn("The last week can't be before the first one."); return; }
     if (repeats && untilDate > addDays(f.date!, 371)) { setWarn("Repeat for up to a year at a time. You can add more weeks later."); return; }
     setBusy(true);
     try {
-      const input = { ...f, name: f.name.trim(), needed: jobs ? null : f.needed };
+      const input = { ...f, name: f.name.trim(), needed: jobs ? null : f.needed, hours: jobs || h === null ? null : Math.round(h * 100) / 100 };
       // later weeks first, while this week still has its old date, so a changed date can't move the boundary
       if (event && laterWeeks > 0 && alsoLater) {
         const { date: _d, ...changes } = input; void _d;
@@ -141,9 +145,14 @@ export function EventForm({ event, defaultArea, onSaved, onCancel, onDeleted, ha
         <div className="field"><label htmlFor="ev-place">Where</label>
           <input id="ev-place" value={f.place} onChange={(e) => set({ place: e.target.value })} placeholder="Parish hall" /></div>
       </div>
-      {!jobs && <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
-        <input id="ev-needed" type="number" min={0} inputMode="numeric" value={f.needed ?? ""} placeholder="Optional"
-          onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>}
+      {!jobs && <div className="row">
+        <div className="field"><label htmlFor="ev-needed">Volunteers needed <Tip>Optional. Set how many people you need, and Home shows how many spots are still open, like “3 of 6”.</Tip></label>
+          <input id="ev-needed" type="number" min={0} inputMode="numeric" value={f.needed ?? ""} placeholder="Optional"
+            onChange={(e) => { const n = parseInt(e.target.value, 10); set({ needed: Number.isFinite(n) && n > 0 ? n : null }); }} /></div>
+        <div className="field"><label htmlFor="ev-hours">Service hours <Tip>For students who need volunteer hours (Confirmation, National Honor Society, school). Everyone marked Attended earns this many hours. Leave it empty to count from the time.</Tip></label>
+          <input id="ev-hours" inputMode="decimal" value={hoursText} onChange={(e) => setHoursText(e.target.value)}
+            placeholder={hoursFromTime(f.time) != null ? `${fmtHours(hoursFromTime(f.time)!)} (from the time)` : "Optional, like 3"} /></div>
+      </div>}
       <div className="field signupopt">
         <label className="inline" htmlFor="ev-open">
           <input id="ev-open" type="checkbox" checked={f.open_signup} onChange={(e) => set({ open_signup: e.target.checked })} />

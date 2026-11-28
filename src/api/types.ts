@@ -62,6 +62,11 @@ export interface ChurchEvent {
   /** Events with the same series_id are one weekly series (each week has its own roster). null = a one-time event. */
   series_id?: string | null;
   /**
+   * Service hours each volunteer marked "Attended" earns here (for students who need hours).
+   * null (or missing, in older data): worked out from the time, like "9:00 am – noon" = 3.
+   */
+  hours?: number | null;
+  /**
    * Set on a shift: the big event it belongs to (say the church picnic). A shift's name is its job
    * ("Raffle tickets"), its time is the shift's hours and needed its spots. It always has its big event's
    * date, place, area and sign-up. null (or missing, in older data) for an ordinary event.

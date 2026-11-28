@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useBranding } from "../lib/branding";
 import { longDate, todayISO } from "../lib/format";
@@ -13,13 +14,17 @@ export interface PrintColumn {
  * A paper roster: hidden on screen, and the only thing that prints while it is on the page.
  * Pages that show one print it with window.print() (or the browser's own Print).
  */
-export function PrintSheet({ title, meta, columns, rows, blankRows = 0, footer }: {
+export function PrintSheet({ title, meta, columns, rows, blankRows = 0, footer, totalRow, children }: {
   title: string;
   meta?: string[];
   columns: PrintColumn[];
   rows: string[][];
   blankRows?: number;
   footer?: string;
+  /** A bold last row, like the total of a service hours summary (one cell per column). */
+  totalRow?: string[];
+  /** Printed under the table, like a signature block. */
+  children?: ReactNode;
 }) {
   const { branding } = useBranding();
   const cellFor = (c: PrintColumn, text: string, i: number) =>
@@ -41,7 +46,9 @@ export function PrintSheet({ title, meta, columns, rows, blankRows = 0, footer }
             <tr key={"b" + n} className="blankrow"><td className="num">{rows.length + n + 1}</td>{columns.map((c, i) => cellFor(c, "", i))}</tr>
           ))}
         </tbody>
+        {totalRow && <tfoot><tr className="totalrow"><td className="num" />{columns.map((_, i) => <td key={i}>{totalRow[i] ?? ""}</td>)}</tr></tfoot>}
       </table>
+      {children}
       <footer>{footer ? `${footer}  ·  ` : ""}Printed {longDate(todayISO())}</footer>
     </section>,
     document.body,

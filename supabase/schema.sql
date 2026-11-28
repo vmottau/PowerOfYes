@@ -181,6 +181,12 @@ create index if not exists waitlist_volunteer_idx on public.waitlist (volunteer_
 -- When the volunteer was moved up from the waitlist onto the roster (null if they weren't).
 alter table public.assignments add column if not exists from_waitlist_at timestamptz;
 
+-- Added for service hours (students who need volunteer hours for Confirmation, NHS or school).
+-- The hours each person marked "Attended" earns at this event, or at this shift of a big event.
+-- Left empty, the app works it out from the time ("9:00 am - noon" is 3 hours).
+alter table public.events add column if not exists hours numeric(4,2);
+alter table public.events drop constraint if exists events_hours_check;
+alter table public.events add constraint events_hours_check check (hours is null or (hours > 0 and hours <= 24));
 -- Added for jobs and shifts. A big event (say the church picnic) can hold jobs (Raffle tickets, BBQ booth,
 -- Cleanup), and each job one or more time shifts (12-3, 3-6, 6-9). Each shift is stored as an event of
 -- its own whose parent_id is the big event: name is the job, time is the shift's hours, needed is its
@@ -890,11 +896,11 @@ begin
   select * into ev from public.events where id = source;
   if ev.id is null or not public.is_staff(ev.church_id) then raise exception 'That event could not be found'; end if;
   if ev.parent_id is not null then raise exception 'Copy the whole event, not one of its shifts'; end if;
-  insert into public.events (church_id, name, date, time, place, area, needed, notes, open_signup)
-  values (ev.church_id, coalesce(nullif(trim(new_name), ''), ev.name), new_date, ev.time, ev.place, ev.area, ev.needed, ev.notes, false)
+  insert into public.events (church_id, name, date, time, place, area, needed, notes, open_signup, hours)
+  values (ev.church_id, coalesce(nullif(trim(new_name), ''), ev.name), new_date, ev.time, ev.place, ev.area, ev.needed, ev.notes, false, ev.hours)
   returning id into new_id;
-  insert into public.events (church_id, parent_id, name, time, needed, notes, sort)
-  select s.church_id, new_id, s.name, s.time, s.needed, s.notes, s.sort from public.events s where s.parent_id = ev.id;
+  insert into public.events (church_id, parent_id, name, time, needed, notes, sort, hours)
+  select s.church_id, new_id, s.name, s.time, s.needed, s.notes, s.sort, s.hours from public.events s where s.parent_id = ev.id;
   return new_id;
 end;
 $$;

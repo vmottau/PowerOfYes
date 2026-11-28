@@ -181,7 +181,8 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
 
     async deleteVolunteer(id) {
-      check(await sb.from("volunteers").delete().eq("id", id));
+      // locks the volunteer's events first, so it can't collide with their own "Can't make it" (see schema.sql)
+      check(await sb.rpc("delete_volunteer", { volunteer: id }));
     },
 
     async listEvents() {
@@ -209,11 +210,11 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
 
     async setAttendance(assignmentId: string, status: AttendanceStatus) {
-      check(await sb.from("assignments").update({ status }).eq("id", assignmentId));
+      check(await sb.rpc("set_attendance", { assignment: assignmentId, new_status: status }));
     },
 
     async unassign(assignmentId) {
-      check(await sb.from("assignments").delete().eq("id", assignmentId));
+      check(await sb.rpc("remove_from_roster", { assignment: assignmentId }));
     },
 
     async listWaitlist() {

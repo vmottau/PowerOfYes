@@ -345,6 +345,40 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 select cant_make_it((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry'), '');
 select pg_temp.expect((select count(*) from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry') = 1,
   'a volunteer who can''t make it still sees the event in their open list');
+-- coordinator roster changes go through functions that lock the event first
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+set role authenticated;
+do $$ begin
+  begin perform set_attendance((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry' limit 1), 'missed');
+    raise exception 'FAIL: a volunteer changed attendance';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform remove_from_roster((select a.id from assignments a join events e on e.id = a.event_id where e.name = 'Open fish fry' limit 1));
+    raise exception 'FAIL: a volunteer took someone off a roster';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Open fish fry')) in ('waitlisted', 'signed_up'), 'Vol One wants in');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select set_attendance((select a.id from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three'), 'attended');
+select pg_temp.expect((select status from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three') = 'attended', 'a coordinator records attendance');
+select remove_from_roster((select a.id from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three'));
+select pg_temp.expect((select count(*) from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol Three') = 0
+  and (select status from assignments a join volunteers v on v.id = a.volunteer_id join events e on e.id = a.event_id
+  where e.name = 'Open fish fry' and v.name = 'Vol One at St One') = 'assigned', 'a coordinator takes someone off, and the spot goes to the waitlist');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+do $$ begin
+  begin perform delete_volunteer((select id from volunteers where name = 'Vol Three'));
+    raise exception 'FAIL: a volunteer deleted a card';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select delete_volunteer((select id from volunteers where name = 'Vol Three'));
+select pg_temp.expect((select count(*) from volunteers where name = 'Vol Three') = 0, 'a coordinator deletes a volunteer');
 -- tidy up so the checks below see the same data as before
 reset role;
 delete from followups where note like '%Open fish fry%';

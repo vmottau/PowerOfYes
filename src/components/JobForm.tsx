@@ -6,8 +6,6 @@ import { plural } from "../lib/format";
 interface Props {
   /** The big event the job belongs to. */
   parent: ChurchEvent;
-  /** Every shift the big event has now (to place a new job after the others). */
-  allShifts: ChurchEvent[];
   /** The job's shifts when editing a job, or [] to add a new one. */
   shifts: ChurchEvent[];
   /** Roster entries, to warn before a shift with people on it is removed. */
@@ -19,7 +17,7 @@ interface Props {
 interface Row { id?: string; time: string; needed: number | null }
 
 /** Add or edit one job of a big event: its name, notes, and its time shifts with their spots. */
-export function JobForm({ parent, allShifts, shifts, assignments, onSaved, onCancel }: Props) {
+export function JobForm({ parent, shifts, assignments, onSaved, onCancel }: Props) {
   const api = useApi();
   const editing = shifts.length > 0;
   const [name, setName] = useState(shifts[0]?.name ?? "");
@@ -42,16 +40,8 @@ export function JobForm({ parent, allShifts, shifts, assignments, onSaved, onCan
     if (removedPeople > 0 && confirm !== "remove") { setConfirm("remove"); return; }
     setBusy(true); setWarn(null);
     try {
-      // a new job goes after the others; an edited job keeps its place
-      const base = editing ? Math.min(...shifts.map((s) => s.sort ?? 0)) : allShifts.reduce((m, s) => Math.max(m, (s.sort ?? 0) + 1), 1);
-      for (const s of removed) await api.deleteEvent(s.id);
-      for (const [i, r] of rows.entries()) {
-        await api.saveEvent({
-          name: job, time: r.time.trim(), needed: r.needed, notes: notes.trim(), parent_id: parent.id, sort: base + i,
-          // a shift always has the big event's date, place, area and sign-up (the database copies them too)
-          date: parent.date, place: parent.place, area: parent.area, open_signup: parent.open_signup,
-        }, r.id);
-      }
+      // all or nothing: the job keeps its place in the list, and a new job goes after the others
+      await api.saveJob(parent.id, editing ? shifts[0].name : "", job, notes.trim(), rows.map((r) => ({ id: r.id, time: r.time.trim(), needed: r.needed })));
       onSaved(job);
     } catch (err) { setWarn(errText(err)); setBusy(false); }
   }
@@ -95,7 +85,12 @@ export function JobForm({ parent, allShifts, shifts, assignments, onSaved, onCan
 /** Copy an event (with all its jobs and shifts) to a new date, for next year's picnic. */
 export function CopyEventForm({ event, shiftCount, onCopied, onCancel }: { event: ChurchEvent; shiftCount: number; onCopied: (id: string) => void; onCancel: () => void }) {
   const api = useApi();
-  const nextYear = event.date ? `${Number(event.date.slice(0, 4)) + 1}${event.date.slice(4)}` : null;
+  // the same day a year later (February 29 becomes February 28)
+  const nextYear = event.date ? (() => {
+    const [y, m, d] = event.date!.split("-").map(Number);
+    const last = new Date(Date.UTC(y + 1, m, 0)).getUTCDate();
+    return `${y + 1}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+  })() : null;
   const [date, setDate] = useState<string | null>(nextYear);
   const [name, setName] = useState(event.name.replace(/\b(19|20)\d{2}\b/, (y) => String(Number(y) + 1)));
   const [warn, setWarn] = useState<string | null>(null);

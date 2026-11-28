@@ -71,6 +71,9 @@ export interface ChurchEvent {
 
 export type EventInput = Omit<ChurchEvent, "id">;
 
+/** One shift of a job, as the job form saves it. */
+export interface JobShift { id?: string; time: string; needed: number | null }
+
 export interface Assignment {
   id: string;
   event_id: string;
@@ -245,6 +248,11 @@ export interface Api {
   unassign(assignmentId: string): Promise<void>;
   /** Copies an event to a new date with all its jobs and shifts, but nobody on them, and sign-up closed. Returns the copy's id. */
   copyEvent(eventId: string, date: string | null, name?: string): Promise<string>;
+  /**
+   * Saves one job of a big event in one go (all or nothing): its name, notes and shifts. Shifts with an id are
+   * updated, ones without are added, and the job's other shifts are deleted with their rosters. oldName is "" for a new job.
+   */
+  saveJob(eventId: string, oldName: string, name: string, notes: string, shifts: JobShift[]): Promise<void>;
   /** Everyone waiting for a spot, at every event. When a spot opens, the first in line is moved onto the roster and emailed. */
   listWaitlist(): Promise<WaitlistEntry[]>;
   removeFromWaitlist(id: string): Promise<void>;

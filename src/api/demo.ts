@@ -158,6 +158,8 @@ export function createDemoApi(): Api {
     const ev = s.events.find((e) => e.id === eventId);
     const moved: string[] = [];
     if (!ev || !ev.open_signup || isOver(ev.date)) return moved;
+    // a big event with shifts fills its shifts, never itself
+    if (hasShifts(ev.id)) return moved;
     while (ev.needed == null || taken(ev.id) < ev.needed) {
       const w = inLine(ev.id)[0]; if (!w) break;
       s.waitlist = waitlist().filter((x) => x !== w);
@@ -295,7 +297,7 @@ export function createDemoApi(): Api {
       const place = (e: ChurchEvent) => { const i = inLine(e.id).findIndex((w) => w.volunteer_id === v.id); return i < 0 ? null : i + 1; };
       return out(mine(s.events)
         .filter((e) => !isOver(e.date) && ((e.open_signup && (!e.area || v.ministries.includes(e.area))) || place(e) !== null)
-          && !s.assignments.some((a) => a.event_id === e.id && a.volunteer_id === v.id && a.status !== "cant_make_it") && !hasShifts(e.id))
+          && !s.assignments.some((a) => a.event_id === e.id && a.volunteer_id === v.id && a.status !== "cant_make_it") && (!hasShifts(e.id) || place(e) !== null))
         .map((e) => ({ e, p: e.parent_id ? s.events.find((x) => x.id === e.parent_id) ?? null : null }))
         .sort(({ e: x, p: px }, { e: y, p: py }) => (x.date ?? "9999").localeCompare(y.date ?? "9999") || (px ?? x).name.localeCompare((py ?? y).name)
           || (x.parent_id ?? "").localeCompare(y.parent_id ?? "") || (x.sort ?? 0) - (y.sort ?? 0) || x.name.localeCompare(y.name))
@@ -365,6 +367,30 @@ export function createDemoApi(): Api {
       s.events = s.events.filter((e) => !(gone.has(e.id) && e.church_id === churchId));
       s.assignments = s.assignments.filter((a) => !gone.has(a.event_id));
       s.waitlist = waitlist().filter((w) => !gone.has(w.event_id));
+      save();
+    },
+    // Same as save_job() in schema.sql: checks everything first, then saves, so it's all or nothing.
+    async saveJob(eventId, oldName, name, notes, shifts) {
+      requireStaff();
+      const p = mine(s.events).find((e) => e.id === eventId);
+      if (!p) throw new Error("That event could not be found.");
+      if (p.parent_id) throw new Error("A shift can't have shifts of its own.");
+      if (!name.trim()) throw new Error("Give the job a name.");
+      const kids = shiftsOf(p.id);
+      const same = (e: ChurchEvent) => !!oldName.trim() && e.name.trim().toLowerCase() === oldName.trim().toLowerCase();
+      if (shifts.some((x) => x.id && !kids.some((k) => k.id === x.id))) throw new Error("That shift could not be found.");
+      const mineNow = kids.filter(same);
+      const base = mineNow.length ? Math.min(...mineNow.map((k) => k.sort ?? 0)) : kids.reduce((m, k) => Math.max(m, (k.sort ?? 0) + 1), 1);
+      const gone = new Set(mineNow.filter((k) => !shifts.some((x) => x.id === k.id)).map((k) => k.id));
+      s.events = s.events.filter((e) => !gone.has(e.id));
+      s.assignments = s.assignments.filter((a) => !gone.has(a.event_id));
+      s.waitlist = waitlist().filter((w) => !gone.has(w.event_id));
+      shifts.forEach((x, i) => {
+        const fields = { name: name.trim(), notes: notes.trim(), time: x.time.trim(), needed: x.needed || null, sort: base + i };
+        const k = x.id ? s.events.find((e) => e.id === x.id) : undefined;
+        if (k) { Object.assign(k, fields); fillFromWaitlist(k.id); }
+        else { const n: Row<ChurchEvent> = { id: uid(), church_id: p.church_id, parent_id: p.id, date: null, place: "", area: null, open_signup: false, ...fields }; inherit(n); s.events.push(n); }
+      });
       save();
     },
     // Same as copy_event() in schema.sql.

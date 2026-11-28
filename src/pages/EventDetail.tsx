@@ -244,7 +244,7 @@ export function EventDetail() {
           onDeleted={() => { setEditing(false); toast(`Deleted ${ev.name}`); nav("/events"); }} />}
       </Modal>
       <Modal open={editing && !!parent} onClose={() => setEditing(false)} labelledBy="job-dlg-title">
-        {editing && parent && <JobForm parent={parent} allShifts={shiftsOf(data.data.events, parent.id)} shifts={jobShifts} assignments={data.data.asg}
+        {editing && parent && <JobForm parent={parent} shifts={jobShifts} assignments={data.data.asg}
           onCancel={() => setEditing(false)}
           onSaved={async () => {
             setEditing(false); toast("Saved");
@@ -286,6 +286,9 @@ function BigEvent({ ev, shifts, vols, asg, wait, startAdding, onStarted, reload 
   const open = shifts.reduce((n, s) => n + (s.needed ? Math.max(0, s.needed - peopleOn(s.id).length) : 0), 0);
   const waiting = shifts.reduce((n, s) => n + waitingOn(s.id), 0);
   const direct = peopleOn(ev.id);
+  // people who joined the waitlist before the event had shifts: nobody moves up onto the event itself now
+  const waitingWhole = wait.filter((w) => w.event_id === ev.id && volById.has(w.volunteer_id))
+    .sort((x, y) => x.created_at.localeCompare(y.created_at) || x.id.localeCompare(y.id)).map((w) => ({ w, v: volById.get(w.volunteer_id)! }));
   const area = ministries.find((m) => m.id === ev.area);
   const when = [longDate(ev.date), ev.time].filter(Boolean).join(", ");
   const everyone = shifts.flatMap((s) => peopleOn(s.id).map((x) => ({ ...x, s })));
@@ -390,6 +393,20 @@ function BigEvent({ ev, shifts, vols, asg, wait, startAdding, onStarted, reload 
             ))}
           </div>
         )}
+        {waitingWhole.length > 0 && (
+          <div className="waitlist-list">
+            <h3>Waiting for the whole event <Tip>These people joined the waitlist before the event had shifts. They won't be moved up on their own anymore. Add them to a shift from that shift's page, then remove them here.</Tip></h3>
+            {waitingWhole.map(({ w, v }, i) => (
+              <div className="rrow wait" key={w.id}>
+                <span className="place" aria-label={`Number ${i + 1} in line`}>{i + 1}</span>
+                <div className="who minw0"><b>{v.name}</b><span>{[v.phone, v.email].filter(Boolean).join(" · ") || "No contact info"}</span></div>
+                <div className="actions">
+                  <button className="btn small" type="button" onClick={() => void act(() => api.removeFromWaitlist(w.id), `Took ${v.name} off the waitlist`)}>Remove</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <PrintSheet
@@ -401,7 +418,7 @@ function BigEvent({ ev, shifts, vols, asg, wait, startAdding, onStarted, reload 
       />
 
       <Modal open={jobFor !== null} onClose={() => setJobFor(null)} labelledBy="job-dlg-title">
-        {jobFor !== null && <JobForm parent={ev} allShifts={shifts} shifts={jobShifts} assignments={asg}
+        {jobFor !== null && <JobForm parent={ev} shifts={jobShifts} assignments={asg}
           onCancel={() => setJobFor(null)}
           onSaved={(name) => { setJobFor(null); toast(jobShifts.length ? `Saved ${name}` : `Added ${name}`); void reload(); }} />}
       </Modal>

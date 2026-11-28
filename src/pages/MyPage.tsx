@@ -177,7 +177,7 @@ export function MyPage() {
                     <p className="muted small">Pick any shift that works for you. You can sign up for more than one.</p>
                   </div>
                 </div>
-                {jobsOf(g.items).map((job) => (
+                {jobsOf([...g.items].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))).map((job) => (
                   <div className="openjob" key={job.name}>
                     <h4>{job.name}</h4>
                     {job.shifts[0].notes && <p className="muted small">{job.shifts[0].notes}</p>}

@@ -458,8 +458,41 @@ do $$ begin
     raise exception 'FAIL: another church copied this church''s event';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 end $$;
--- deleting the big event deletes its shifts and their rosters
+-- saving a job changes, adds and removes its shifts in one go
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select save_job((select id from events where name = 'Church picnic next year'), 'Raffle tickets', 'Raffle table', 'Bring change.',
+  jsonb_build_array(jsonb_build_object('id', (select s.id from events s join events p on p.id = s.parent_id where p.name = 'Church picnic next year' and s.time = '12-3'), 'time', '12-3', 'needed', 2),
+                    jsonb_build_object('time', '6-9', 'needed', 1)));
+select pg_temp.expect((select string_agg(s.name || ' ' || s.time || ' ' || coalesce(s.needed::text, '-'), ', ' order by s.sort, s.name) from events s join events p on p.id = s.parent_id
+  where p.name = 'Church picnic next year') = 'Raffle table 12-3 2, Raffle table 6-9 1, Cleanup 6-9 -', 'saving a job renames, changes, adds and removes its shifts, keeping its place');
+select save_job((select id from events where name = 'Church picnic next year'), '', 'Bingo', '', jsonb_build_array(jsonb_build_object('time', 'All day')));
+select pg_temp.expect((select s.sort > (select max(x.sort) from events x where x.parent_id = s.parent_id and x.name <> 'Bingo') from events s where s.name = 'Bingo'), 'a new job goes after the others');
+do $$ begin
+  begin perform save_job((select id from events where name = 'Church picnic next year'), 'Bingo', 'Bingo', '',
+      jsonb_build_array(jsonb_build_object('time', 'Morning'), jsonb_build_object('id', gen_random_uuid(), 'time', 'x')));
+    raise exception 'FAIL: saved a job with a shift that doesn''t exist';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.expect((select count(*) from events where name = 'Bingo') = 1 and (select time from events where name = 'Bingo') = 'All day', 'a failed save changes nothing');
+-- splitting an event that has a waitlist: nobody moves up onto the event itself, and the person waiting still sees it
+insert into events (church_id, name, date, needed, open_signup) select id, 'Split me', current_date + 20, 1, true from churches where slug = 'st-one';
+insert into assignments (church_id, event_id, volunteer_id) select e.church_id, e.id, v.id from events e join volunteers v on v.church_id = e.church_id
+  where e.name = 'Split me' and v.name = 'Vol One at St One';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.expect(join_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Split me')) = 'waitlisted', 'someone waits for the event before it has shifts');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select save_job((select id from events where name = 'Split me'), '', 'Setup', '', jsonb_build_array(jsonb_build_object('time', '9-10', 'needed', 2)));
+delete from assignments where event_id = (select id from events where name = 'Split me');
+select pg_temp.expect((select count(*) from assignments where event_id = (select id from events where name = 'Split me')) = 0,
+  'once an event has shifts, nobody is moved up onto the event itself');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.expect((select my_place from open_events((select id from churches where slug = 'st-one')) where name = 'Split me') = 1,
+  'someone still waiting for the whole event sees it, so they can leave');
+select leave_waitlist((select id from open_events((select id from churches where slug = 'st-one')) where name = 'Split me'));
+select pg_temp.expect((select count(*) from open_events((select id from churches where slug = 'st-one')) where name = 'Split me') = 0, 'and then only its shifts are offered');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+delete from events where name = 'Split me';
+-- deleting the big event deletes its shifts and their rosters
 delete from events where name in ('Church picnic', 'Church picnic next year');
 select pg_temp.expect((select count(*) from events where parent_id is not null) = 0, 'deleting an event deletes its shifts');
 

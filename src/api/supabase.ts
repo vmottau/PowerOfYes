@@ -228,6 +228,11 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       return check(await sb.rpc("copy_event", { source: eventId, new_date: date, new_name: name ?? null })) as string;
     },
 
+    async saveJob(eventId, oldName, name, notes, shifts) {
+      check(await sb.rpc("save_job", { event: eventId, old_name: oldName, job_name: name, job_notes: notes,
+        shifts: shifts.map((x) => ({ ...(x.id ? { id: x.id } : {}), time: x.time, needed: x.needed ?? 0 })) }));
+    },
+
     async listWaitlist() {
       return await allRows((a, b) => sb.from("waitlist").select("id, event_id, volunteer_id, created_at").eq("church_id", cid()).order("created_at").order("id").range(a, b)) as WaitlistEntry[];
     },

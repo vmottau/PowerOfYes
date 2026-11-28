@@ -425,7 +425,13 @@ declare p public.events;
 begin
   if tg_op = 'UPDATE' then new.parent_id := old.parent_id; end if;
   if new.parent_id is null then return new; end if;
-  select * into p from public.events where id = new.parent_id and church_id = new.church_id;
+  if tg_op = 'INSERT' then
+    -- a new shift locks its event, so a change to the event made at the same moment can't miss it
+    -- (updates come from events_sync_shifts, which already holds the event's lock)
+    select * into p from public.events where id = new.parent_id and church_id = new.church_id for share;
+  else
+    select * into p from public.events where id = new.parent_id and church_id = new.church_id;
+  end if;
   if p.id is null then raise exception 'That event could not be found'; end if;
   if p.parent_id is not null then raise exception 'A shift can''t have shifts of its own'; end if;
   new.date := p.date;
@@ -664,8 +670,10 @@ language sql stable security definer set search_path = public as $$
           or exists (select 1 from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id))
      -- someone who said "can't make it" still sees it, so they can join the waitlist once it's full
      and not exists (select 1 from public.assignments a where a.event_id = e.id and a.volunteer_id = v.id and a.status <> 'cant_make_it')
-     -- a big event with shifts is signed up for one shift at a time
-     and not exists (select 1 from public.events k where k.parent_id = e.id)
+     -- a big event with shifts is signed up for one shift at a time (it stays listed for someone still
+     -- waiting for the whole event from before it had shifts, so they can leave that waitlist)
+     and (not exists (select 1 from public.events k where k.parent_id = e.id)
+          or exists (select 1 from public.waitlist m where m.event_id = e.id and m.volunteer_id = v.id))
    order by e.date nulls last, coalesce(p.name, e.name), e.parent_id, e.sort, e.name
 $$;
 
@@ -751,6 +759,9 @@ declare ev public.events; w public.waitlist; n int := 0; moved uuid;
 begin
   select * into ev from public.events where id = e for update;
   if not found or not ev.open_signup or public.event_is_over(ev.date) then return 0; end if;
+  -- a big event with shifts fills its shifts, never itself (anyone still waiting for the whole event is
+  -- shown to coordinators, who put them on a shift)
+  if exists (select 1 from public.events k where k.parent_id = ev.id) then return 0; end if;
   loop
     exit when ev.needed is not null and (select count(*) from public.assignments
                                           where event_id = ev.id and status <> 'cant_make_it') >= ev.needed;
@@ -884,6 +895,45 @@ end;
 $$;
 revoke execute on function public.copy_event(uuid, date, text) from public, anon;
 grant execute on function public.copy_event(uuid, date, text) to authenticated;
+
+-- Coordinator: save one job of a big event in one go: its name and notes, and its shifts. shifts is a
+-- list like [{"id": "...", "time": "12-3", "needed": 2}, {"time": "3-6", "needed": 2}]: rows with an id are
+-- updated, rows without one are added, and the job's shifts left out are deleted (with their rosters).
+-- old_name is the job's current name ('' for a new job). Everything is saved or nothing is.
+-- Runs with the caller's own access rules, so only staff of that church can change it.
+create or replace function public.save_job(event uuid, old_name text, job_name text, job_notes text, shifts jsonb) returns void
+language plpgsql set search_path = public as $$
+declare p public.events; base int; i int := 0; r jsonb; keep uuid[];
+begin
+  select * into p from public.events where id = event for update;
+  if p.id is null or not public.is_staff(p.church_id) then raise exception 'That event could not be found'; end if;
+  if p.parent_id is not null then raise exception 'A shift can''t have shifts of its own'; end if;
+  if length(trim(coalesce(job_name, ''))) = 0 then raise exception 'Give the job a name'; end if;
+  select array_agg((x ->> 'id')::uuid) into keep from jsonb_array_elements(shifts) x where x ? 'id';
+  -- the job keeps its place in the list; a new job goes after the others
+  select coalesce(min(sort) filter (where lower(trim(name)) = lower(trim(old_name)) and trim(old_name) <> ''),
+                  max(sort) + 1, 1) into base
+    from public.events where parent_id = p.id;
+  delete from public.events
+   where parent_id = p.id and trim(old_name) <> '' and lower(trim(name)) = lower(trim(old_name))
+     and not (id = any (coalesce(keep, '{}')));
+  for r in select * from jsonb_array_elements(shifts) loop
+    if r ? 'id' then
+      update public.events set name = trim(job_name), notes = trim(coalesce(job_notes, '')), time = trim(coalesce(r ->> 'time', '')),
+             needed = nullif((r ->> 'needed')::int, 0), sort = base + i
+       where id = (r ->> 'id')::uuid and parent_id = p.id;
+      if not found then raise exception 'That shift could not be found'; end if;
+    else
+      insert into public.events (church_id, parent_id, name, notes, time, needed, sort)
+      values (p.church_id, p.id, trim(job_name), trim(coalesce(job_notes, '')), trim(coalesce(r ->> 'time', '')),
+              nullif((r ->> 'needed')::int, 0), base + i);
+    end if;
+    i := i + 1;
+  end loop;
+end;
+$$;
+revoke execute on function public.save_job(uuid, text, text, text, jsonb) from public, anon;
+grant execute on function public.save_job(uuid, text, text, text, jsonb) to authenticated;
 
 -- Someone else's role at a church (for the functions above; not callable by the app).
 create or replace function public.church_role_of(u uuid, c uuid) returns text

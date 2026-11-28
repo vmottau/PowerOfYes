@@ -38,7 +38,7 @@ export function Dashboard() {
     })
     .map((a) => ({ a, e: evById.get(a.event_id)!, v: volById.get(a.volunteer_id)! }))
     .sort((x, y) => (x.e.date ?? "9999").localeCompare(y.e.date ?? "9999"));
-  const needPeople = upcomingAll.filter((e) => e.needed && rosterSize(e.id) < e.needed);
+  const needPeople = upcomingAll.filter((e) => !events.some((k) => k.parent_id === e.id) && e.needed && rosterSize(e.id) < e.needed);
   const dueFus = fus.filter((f) => !f.done && (!f.due || f.due <= today)).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
   const newVols = vols.filter((v) => v.created_at >= monthAgo).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const label = (id: string | null) => ministries.find((m) => m.id === id)?.label;

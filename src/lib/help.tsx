@@ -89,7 +89,8 @@ export const FAQS: Record<HelpRole, Faq[]> = {
   admin: [
     { q: "How do I add a coordinator?", a: <>Under <b>Manage → People &amp; roles</b>, use <b>Invite someone</b>: type their email, choose the role and send it. Their role starts the first time they sign in with that exact email.</> },
     { q: "How do I change someone's role or remove them?", a: <>In the list under <b>Manage → People &amp; roles</b>, change the role with the dropdown, or click the <b>x</b> to remove them from the church.</> },
-    { q: "Where's the link for volunteers to sign up?", a: <>Under <b>Manage → People &amp; roles → Volunteer sign-up link</b>. Click <b>Copy</b> and share it in the bulletin, by email, on the website or as a QR code. Anyone who signs up through it joins your church.</> },
+    { q: "Where's the link for volunteers to sign up?", a: <>Under <b>Manage → People &amp; roles → Volunteer sign-up link</b>. Click <b>Copy</b> and share it in the bulletin, by email or on the website. Anyone who signs up through it joins your church.</> },
+    { q: "How do I make a QR code for signing up?", a: <>Click <b>Sign-up QR code</b> on <b>Home</b> (or under <b>Manage → People &amp; roles</b>). Print it as a poster, download it for the bulletin or slides, show it full screen on a TV, or share or email it. Scanning it opens your church's sign-up page, where new volunteers sign up and returning ones sign in. It never signs anyone in by itself: each person still confirms their email.</> },
     { q: "How do I change when reminder emails go out?", a: <>Under <b>Manage → Emails</b>, choose how far ahead: 1, 2 or 3 days, or 1 week before. Choose <b>Off</b> to stop reminders for your church.</> },
     { q: "How do I change our church's name, colors or logo?", a: <>Under <b>Manage → Appearance</b>. Changes preview right away; click <b>Save appearance</b> to apply them for everyone.</> },
   ],

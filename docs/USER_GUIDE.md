@@ -22,8 +22,8 @@ Everyone uses the same website, and the menu shows only what your role needs. Ea
 
 | Role | Who it's for | What they can do | Menu they see |
 | --- | --- | --- | --- |
-| Volunteer | Anyone in the parish who says yes | Fill in their volunteer card, see where they're scheduled, say "Can't make it" | My volunteer page |
-| Coordinator | Staff or lead volunteers who schedule people | Find volunteers, type in paper cards, run events, take attendance, keep a follow-up list, download spreadsheets and backups | Home, Volunteers, Events & projects, Follow-ups, My card, Manage, Help |
+| Volunteer | Anyone in the parish who says yes | Fill in their volunteer card, see where they're scheduled, sign up for open spots and shifts, join a waitlist, say "Can't make it", print their service hours | My volunteer page, Help |
+| Coordinator | Staff or lead volunteers who schedule people | Find volunteers, type in or import paper cards, run one-time, weekly and big events with shifts, take attendance, track students' service hours, keep a follow-up list, download spreadsheets and backups | Home, Volunteers, Events & projects, Follow-ups, Service hours, My card, Manage, Help |
 | Church admin | The person in charge of the app for the church | Invite coordinators, change people's roles, set the church's name, colors and logo | Same as coordinator, with more under Manage |
 | Platform owner | The person who runs the website for every church on it | Add a church to the site, change any church's name, link and admins, pause a church | All churches, Help |
 
@@ -93,6 +93,8 @@ Four boxes across the top show how many volunteers you have, how many are new in
 - **Still need volunteers**: upcoming events with fewer people than they need, with a bar showing, for example, "3 of 6".
 - **Follow-ups due**: your to-do calls and emails. Tick the box to mark one done.
 - **New volunteers**: people who joined recently, marked "Online" or "Paper card".
+
+The **Sign-up QR code** button on Home makes a QR code for your church's sign-up link, to print as a poster, put in the bulletin or show on a screen. See [Sharing the sign-up link](#sharing-the-sign-up-link) for everything it can do.
 
 ### Volunteers: finding the right people
 

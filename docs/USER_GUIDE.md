@@ -149,6 +149,26 @@ An ordinary event can be turned into one with jobs later: open it and click **Sp
 ### Copying an event to a new date
 Click **Copy to a new date** on any event to reuse it, for example next year's picnic. The copy gets the same details and every job and shift, but nobody on it, and sign-up starts closed so you can check it before opening it. The name's year moves forward on its own if it has one.
 
+### Weekly events (like Sunday lectors or ushers)
+
+For something that happens every week, make it once and let the app repeat it:
+
+1. Click **+ New event or project**, fill it in with the date of the first week, and tick **Repeats every week**.
+2. Pick the **Last week** (it starts about three months out, and can go up to a year). The form tells you how many events it will make, for example "Makes 13 events, one every Sunday".
+3. Click **Save**. Each week is its own event, marked **Weekly** in the list, with its own roster, sign-ups and attendance.
+
+On any week's page, a box shows "Repeats every Sunday · week 3 of 13":
+
+- The date buttons move to the previous or next week.
+- **Copy roster from …** puts everyone from last week's roster on this week (not people who said they can't make it). Handy when the same team serves every week.
+- **Add more weeks** carries the schedule on past the last week.
+
+When you **Edit details** on a week, **Also change the later weeks** is ticked, so a new time or place applies from that week on. Earlier weeks, dates and rosters stay as they are. Untick it to change only that week. **Delete** asks whether to delete **Only this week** or **This and all later weeks**.
+
+Already have a one-time event that turns out to be weekly? Open it and click **Repeat every …** under its details.
+
+Weekly events can have jobs and shifts too. Make the event with **Jobs and time shifts**, add its jobs, then click **Repeat every …** on its page. Every new week gets the same jobs and shifts, with nobody on them yet. (Copy roster from last week is only for events with one list of volunteers.)
+
 ### After the event: who came
 
 Open the event (past events are listed under **Past · mark attendance**). For each person on the roster, click **Attended** or **Missed**, or click **Mark all attended** and fix the few who didn't come. This builds each volunteer's "served" count.

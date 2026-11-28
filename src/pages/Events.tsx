@@ -50,7 +50,7 @@ export function Events() {
         </>
       )}
       <Modal open={creating} onClose={() => setCreating(false)} labelledBy="ev-dlg-title">
-        {creating && <EventForm event={null} onCancel={() => setCreating(false)} onSaved={(ev, withJobs) => { setCreating(false); toast(`Created ${ev.name}`); nav(`/events/${ev.id}${withJobs ? "?jobs=add" : ""}`); }} />}
+        {creating && <EventForm event={null} onCancel={() => setCreating(false)} onSaved={(ev, withJobs, added) => { setCreating(false); toast(added ? `Created ${ev.name} for ${added + 1} weeks` : `Created ${ev.name}`); nav(`/events/${ev.id}${withJobs ? "?jobs=add" : ""}`); }} />}
       </Modal>
     </div>
   );
@@ -75,6 +75,7 @@ function EventRow({ ev, asg, shifts }: { ev: ChurchEvent; asg: Assignment[]; shi
         <h3>{ev.name}</h3>
         <p>{[ev.time, ev.place, area?.label].filter(Boolean).join(" · ") || " "}</p>
         {shifts.length > 0 && <span className="pill jobs">{jobsOf(shifts).length} {jobsOf(shifts).length === 1 ? "job" : "jobs"} · {shifts.length} {shifts.length === 1 ? "shift" : "shifts"}</span>}
+        {ev.series_id && <span className="pill weekly" title="Part of a weekly schedule">Weekly</span>}
         {ev.open_signup && !past && <span className="pill opensu">Open for sign-up</span>}
       </div>
       <div className="counts">

@@ -578,3 +578,14 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .ev.static.myev.shiftopt { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; box-shadow: none; }
 .ev.shiftopt h3 { font-size: 16px; }
 @media (max-width: 560px) { .bighead { grid-template-columns: 56px minmax(0, 1fr); } .ev.static.myev.shiftopt { grid-template-columns: minmax(0, 1fr); } .ev.static.myev.shiftopt .myev-act { grid-column: 1; } }
+
+/* Weekly repeating events */
+.pill.weekly { background: var(--primary-soft); color: var(--primary-text); display: inline-block; margin: 4px 6px 0 0; }
+.series { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.series.quiet { justify-content: flex-start; border-style: dashed; }
+.series .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.series.addweeks { justify-content: flex-start; }
+.series.addweeks label { font-weight: 600; }
+.series.addweeks .hint { flex-basis: 100%; }
+.repeatopt .row { margin-top: 8px; }

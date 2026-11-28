@@ -127,6 +127,24 @@ There are two ways to put people on an event.
 
 For an event that's **Open for sign-up**, volunteers who ticked its area (or everyone, for a general event) see it on their page and can click **Sign me up** until the "Volunteers needed" number is reached. On the roster, they're marked "Signed up online". A spot freed by Can't make it opens up again.
 
+### Weekly events (like Sunday lectors or ushers)
+
+For something that happens every week, make it once and let the app repeat it:
+
+1. Click **+ New event or project**, fill it in with the date of the first week, and tick **Repeats every week**.
+2. Pick the **Last week** (it starts about three months out, and can go up to a year). The form tells you how many events it will make, for example "Makes 13 events, one every Sunday".
+3. Click **Save**. Each week is its own event, marked **Weekly** in the list, with its own roster, sign-ups and attendance.
+
+On any week's page, a box shows "Repeats every Sunday · week 3 of 13":
+
+- The date buttons move to the previous or next week.
+- **Copy roster from …** puts everyone from last week's roster on this week (not people who said they can't make it). Handy when the same team serves every week.
+- **Add more weeks** carries the schedule on past the last week.
+
+When you **Edit details** on a week, **Also change the later weeks** is ticked, so a new time or place applies from that week on. Earlier weeks, dates and rosters stay as they are. Untick it to change only that week. **Delete** asks whether to delete **Only this week** or **This and all later weeks**.
+
+Already have a one-time event that turns out to be weekly? Open it and click **Repeat every …** under its details.
+
 ### After the event: who came
 
 Open the event (past events are listed under **Past · mark attendance**). For each person on the roster, click **Attended** or **Missed**, or click **Mark all attended** and fix the few who didn't come. This builds each volunteer's "served" count.

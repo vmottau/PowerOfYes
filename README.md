@@ -44,7 +44,7 @@ Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts
 ## One-time setup
 
 ### 1. Create the Supabase project
-(If you already ran an older `schema.sql`, run the new one again. It's safe to re-run and adds what's missing, such as the "Can't make it" button's columns and open sign-up for events.)
+(If you already ran an older `schema.sql`, run the new one again. It's safe to re-run and adds what's missing, such as the "Can't make it" button's columns, open sign-up for events, and weekly repeating events.)
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick any name and region, and save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste everything from [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.

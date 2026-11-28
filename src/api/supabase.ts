@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Api, Assignment, AttendanceStatus, Branding, Church, ChurchEvent, ChurchSettings, EventInput, Followup, FollowupInput, Invite,
-  Membership, Ministry, MyAssignment, OpenEvent, Profile, Role, SentEmail, Session, Volunteer, VolunteerInput,
+  Membership, Ministry, MyAssignment, OpenEvent, Profile, Role, SentEmail, SeriesChanges, Session, Volunteer, VolunteerInput,
 } from "./types";
 import { pickCurrentChurch, rememberChurch } from "./churchChoice";
 
@@ -187,6 +187,24 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
 
     async deleteEvent(id) {
       check(await sb.from("events").delete().eq("id", id));
+    },
+
+    async repeatWeekly(eventId, until) {
+      return check(await sb.rpc("repeat_weekly", { event: eventId, until })) as number;
+    },
+
+    async updateLaterWeeks(eventId, changes: SeriesChanges) {
+      const ev = check(await sb.from("events").select("series_id, date").eq("id", eventId).single()) as Pick<ChurchEvent, "series_id" | "date">;
+      if (!ev.series_id || !ev.date) return 0;
+      const rows = check(await sb.from("events").update(changes).eq("church_id", cid()).eq("series_id", ev.series_id).gt("date", ev.date).select("id")) as unknown[];
+      return rows.length;
+    },
+
+    async deleteThisAndLaterWeeks(eventId) {
+      const ev = check(await sb.from("events").select("series_id, date").eq("id", eventId).single()) as Pick<ChurchEvent, "series_id" | "date">;
+      if (!ev.series_id || !ev.date) { check(await sb.from("events").delete().eq("id", eventId)); return 1; }
+      const rows = check(await sb.from("events").delete().eq("church_id", cid()).eq("series_id", ev.series_id).gte("date", ev.date).select("id")) as unknown[];
+      return rows.length;
     },
 
     async listAssignments() {

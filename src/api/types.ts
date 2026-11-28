@@ -59,9 +59,13 @@ export interface ChurchEvent {
   notes: string;
   /** Volunteers who checked this event's area (or anyone, if it has none) can sign themselves up until it's full. */
   open_signup: boolean;
+  /** Events with the same series_id are one weekly series (each week has its own roster). null = a one-time event. */
+  series_id?: string | null;
 }
 
-export type EventInput = Omit<ChurchEvent, "id">;
+export type EventInput = Omit<ChurchEvent, "id" | "series_id">;
+/** What "Also change later weeks" copies to the rest of a weekly series: everything but the date. */
+export type SeriesChanges = Omit<EventInput, "date">;
 
 export interface Assignment {
   id: string;
@@ -209,6 +213,12 @@ export interface Api {
   listEvents(): Promise<ChurchEvent[]>;
   saveEvent(input: EventInput, id?: string): Promise<ChurchEvent>;
   deleteEvent(id: string): Promise<void>;
+  /** Makes an event repeat every week through `until` (YYYY-MM-DD), or adds more weeks to its series. Returns how many weeks were added. */
+  repeatWeekly(eventId: string, until: string): Promise<number>;
+  /** Copies these details to every later week of the event's series. Returns how many weeks changed. */
+  updateLaterWeeks(eventId: string, changes: SeriesChanges): Promise<number>;
+  /** Deletes this week and every later week of the event's series, with their rosters. Returns how many were deleted. */
+  deleteThisAndLaterWeeks(eventId: string): Promise<number>;
   listAssignments(): Promise<Assignment[]>;
   assign(eventId: string, volunteerIds: string[]): Promise<number>;
   setAttendance(assignmentId: string, status: AttendanceStatus): Promise<void>;

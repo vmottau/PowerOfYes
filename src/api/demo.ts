@@ -5,7 +5,7 @@ import { DEFAULT_MINISTRIES } from "../lib/ministries";
 import { DEFAULT_BRANDING } from "../lib/brandingDefaults";
 import { pickCurrentChurch, rememberChurch } from "./churchChoice";
 import { cantMakeItNote } from "../lib/cantMakeIt";
-import { todayISO } from "../lib/format";
+import { addDays, todayISO } from "../lib/format";
 
 /**
  * Demo mode: everything lives in this browser (localStorage), nothing is sent anywhere.
@@ -32,12 +32,23 @@ interface Store {
   sessionUserId: string | null;
 }
 
-const KEY = "pov-demo-v6";
+const KEY = "pov-demo-v7";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const iso = (daysFromNow: number) => {
   const d = new Date(Date.now() + daysFromNow * 86400000);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+
+/** The next `n` Sundays (starting this week's), as YYYY-MM-DD. */
+function sundays(n: number): string[] {
+  const d = new Date(); const ahead = (7 - d.getDay()) % 7;
+  return Array.from({ length: n }, (_, i) => iso(ahead + 7 * i));
+}
+/** A weekly series: greeters and ushers for Sunday 9:00 Mass for the next four Sundays. */
+function lectorWeeks(church_id: string): Row<ChurchEvent>[] {
+  const series_id = uid();
+  return sundays(4).map((date) => ({ id: uid(), church_id, name: "Example: Greeters & ushers, 9:00 Mass", date, time: "8:30 am", place: "Church doors", area: "greeter-usher", needed: 3, notes: "Pick up the bulletins in the narthex.", open_signup: false, series_id }));
+}
 
 function seed(): Store {
   const now = new Date().toISOString();
@@ -58,6 +69,7 @@ function seed(): Store {
     { id: uid(), church_id: c1.id, name: "Example: Fall pierogi batch", date: iso(9), time: "8:00 am – noon", place: "Parish hall kitchen", area: "pierogies", needed: 6, notes: "", open_signup: false },
     { id: uid(), church_id: c1.id, name: "Example: Pancake breakfast", date: iso(-12), time: "After 9:00 Mass", place: "Parish hall", area: "pancake", needed: 4, notes: "", open_signup: false },
     { id: uid(), church_id: c1.id, name: "Example: Movie night setup", date: iso(16), time: "5:00 pm", place: "Parish lawn", area: "movie-night", needed: 3, notes: "Help set up the screen and chairs.", open_signup: true },
+    ...lectorWeeks(c1.id),
     { id: uid(), church_id: c2.id, name: "Example: Harvest potluck", date: iso(5), time: "6:00 pm", place: "Fellowship hall", area: "potluck", needed: 8, notes: "", open_signup: true },
   ];
   const assignments: Row<Assignment>[] = [
@@ -277,6 +289,41 @@ export function createDemoApi(): Api {
       s.events = s.events.filter((e) => !(e.id === id && e.church_id === churchId));
       s.assignments = s.assignments.filter((a) => a.event_id !== id);
       save();
+    },
+    // Same rules as repeat_weekly() in schema.sql.
+    async repeatWeekly(eventId, until) {
+      requireStaff();
+      const ev = mine(s.events).find((e) => e.id === eventId);
+      if (!ev) throw new Error("That event could not be found.");
+      if (!ev.date) throw new Error("Give the event a date first, so the app knows which day it repeats on.");
+      const sid = ev.series_id ?? uid();
+      ev.series_id = sid;
+      const last = mine(s.events).filter((e) => e.series_id === sid && e.date).sort((a, b) => b.date!.localeCompare(a.date!))[0];
+      if (until > addDays(last.date!, 371)) throw new Error("Add up to a year of weeks at a time.");
+      let n = 0;
+      for (let d = addDays(last.date!, 7); d <= until; d = addDays(d, 7)) {
+        const { id: _id, ...rest } = last; void _id;
+        s.events.push({ ...rest, id: uid(), date: d, series_id: sid }); n++;
+      }
+      save(); return out(n);
+    },
+    async updateLaterWeeks(eventId, changes) {
+      requireStaff();
+      const ev = mine(s.events).find((e) => e.id === eventId);
+      if (!ev?.series_id || !ev.date) return out(0);
+      const later = mine(s.events).filter((e) => e.series_id === ev.series_id && e.date && e.date > ev.date!);
+      later.forEach((e) => Object.assign(e, changes));
+      save(); return out(later.length);
+    },
+    async deleteThisAndLaterWeeks(eventId) {
+      requireStaff();
+      const ev = mine(s.events).find((e) => e.id === eventId);
+      if (!ev) return out(0);
+      const gone = new Set(ev.series_id && ev.date
+        ? mine(s.events).filter((e) => e.series_id === ev.series_id && e.date && e.date >= ev.date!).map((e) => e.id) : [ev.id]);
+      s.events = s.events.filter((e) => !gone.has(e.id));
+      s.assignments = s.assignments.filter((a) => !gone.has(a.event_id));
+      save(); return out(gone.size);
     },
     async listAssignments() { requireStaff(); return out(mine(s.assignments).map(strip)); },
     async assign(eventId, ids) {

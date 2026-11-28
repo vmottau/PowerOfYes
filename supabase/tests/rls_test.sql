@@ -363,6 +363,51 @@ set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 select pg_temp.expect((select count(*) from churches) = 1, 'a volunteer sees only their own church');
 select pg_temp.expect((select count(*) from church_by_slug('st-three')) = 1, 'a church link shows that church');
+-- Weekly repeating events: copies of the series' latest week, one per week, sharing series_id
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into events (church_id, name, date, time, needed, open_signup)
+  select id, 'Sunday lectors', '2030-01-06', '8:45 am', 2, true from churches where slug = 'st-one';
+insert into events (church_id, name) select id, 'Undated event' from churches where slug = 'st-one';
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Sunday lectors'), '2030-01-29') = 3, 'repeat_weekly adds the following weeks through the date');
+select pg_temp.expect((select count(*) = 4 and count(distinct series_id) = 1 and bool_and(series_id is not null)
+  and string_agg(date::text, ',' order by date) = '2030-01-06,2030-01-13,2030-01-20,2030-01-27'
+  and bool_and(time = '8:45 am' and needed = 2 and open_signup) from events where name = 'Sunday lectors'),
+  'the weeks are one series, a week apart, with the same details');
+update events set time = '8:40 am' where name = 'Sunday lectors' and date = '2030-01-27';
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Sunday lectors' and date = '2030-01-13'), '2030-02-10') = 2,
+  'repeating any week again adds weeks after the last one');
+select pg_temp.expect((select string_agg(time, ',' order by date) from events where name = 'Sunday lectors' and date > '2030-01-27') = '8:40 am,8:40 am',
+  'new weeks copy the latest week');
+select pg_temp.expect(repeat_weekly((select id from events where name = 'Sunday lectors' and date = '2030-01-06'), '2030-01-01') = 0, 'a date before the next week adds nothing');
+do $$ begin
+  begin perform repeat_weekly((select id from events where name = 'Sunday lectors' limit 1), '2032-01-01');
+    raise exception 'FAIL: repeated for more than a year';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform repeat_weekly((select id from events where name = 'Undated event'), '2030-03-01');
+    raise exception 'FAIL: repeated an event with no date';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$ begin
+  begin perform repeat_weekly((select id from events where name = 'Sunday lectors' limit 1), '2030-03-01');
+    raise exception 'FAIL: another church repeated the event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+select pg_temp.expect((select count(*) from events where name = 'Sunday lectors') = 6, 'another church cannot add weeks');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ declare ev uuid; begin
+  reset role; ev := (select id from events where name = 'Sunday lectors' limit 1); set role authenticated;
+  begin perform repeat_weekly(ev, '2030-03-01');
+    raise exception 'FAIL: a volunteer repeated an event';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+select pg_temp.expect((select count(*) from events where name = 'Sunday lectors') = 6, 'volunteers cannot add weeks');
+set role authenticated;
+
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a0');
 select pg_temp.expect((select count(*) from churches) = 2, 'the platform owner sees every church');
 select pg_temp.as_user('');

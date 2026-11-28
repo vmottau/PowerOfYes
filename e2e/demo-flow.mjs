@@ -390,6 +390,62 @@ await p.keyboard.press("Escape");
 ok(!(await p.isVisible("dialog .tipbody")) && (await p.inputValue("#ev-name")) === "Tip test", "Escape on a tip inside a form keeps the form open");
 await p.click("dialog button:has-text('Cancel')");
 await shot("5b-help");
+
+// 5c. Weekly repeating events: a Sunday schedule, its own roster each week, copy last week's roster
+{
+  const isoIn = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const plus = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const first = isoIn(7 + ((7 - new Date().getDay()) % 7)); // a Sunday 1-2 weeks out
+  const week = (n) => p.waitForSelector(`.series:has-text('week ${n} of')`);
+  await signOut();
+  await signIn("coordinator@example.org");
+  await go("Events");
+  ok(await p.waitForSelector("a.ev:has-text('Greeters & ushers') .pill.weekly", { timeout: 3000 }).then(() => true, () => false), "events list marks weekly events");
+  await p.click("button:has-text('+ New event or project')");
+  await p.fill("#ev-name", "Lectors, 9:00 Mass");
+  await p.fill("#ev-date", first);
+  await p.check("#ev-weekly");
+  await p.fill("#ev-until", plus(first, 21));
+  ok(await p.isVisible(".repeatopt .hint:has-text('Makes 4 events, one every Sunday')"), "the form says how many weeks it will make, and on which day");
+  await p.click("dialog button[type=submit]");
+  await week(1);
+  ok(await p.isVisible(".series:has-text('Repeats every Sunday') >> text=week 1 of 4"), "a new weekly event makes 4 weeks, each its own event");
+  await shot("5c-weekly");
+  await p.check(".plist label:has-text('Ben Sample') input");
+  await p.click("text=Add 1 to roster");
+  await p.waitForSelector(".rrow:has-text('Ben Sample')");
+  await p.click(".series a:has-text('›')");
+  await week(2);
+  ok(!(await p.isVisible(".rrow:has-text('Ben Sample')")), "each week has its own roster");
+  await p.click(".series button:has-text('Copy roster from')");
+  await p.waitForSelector(".rrow:has-text('Ben Sample')");
+  ok(!(await p.isVisible(".series button:has-text('Copy roster from')")), "copy last week's roster puts the same people on this week");
+  await p.click("button:has-text('Edit details')");
+  ok(await p.isChecked("#ev-later") && await p.isVisible("label:has-text('Also change the 2 later weeks')"), "editing a week offers to change the later weeks too");
+  await p.fill("#ev-time", "8:40 am");
+  await p.click("dialog button[type=submit]");
+  await p.waitForSelector(".meta:has-text('8:40 am')");
+  await p.click(".series a:has-text('›')");
+  await week(3);
+  ok(await p.isVisible(".meta:has-text('8:40 am')"), "the change carried on to later weeks");
+  await p.click(".series a:has-text('‹')"); await week(2);
+  await p.click(".series a:has-text('‹')"); await week(1);
+  ok(!(await p.isVisible(".meta:has-text('8:40 am')")), "earlier weeks keep their details");
+  await p.click(".series button:has-text('Add more weeks')");
+  await p.fill("#ev-more", plus(first, 35));
+  await p.click("form.addweeks button[type=submit]");
+  ok(await p.waitForSelector(".series:has-text('week 1 of 6')", { timeout: 3000 }).then(() => true, () => false), "more weeks can be added to a series");
+  for (let i = 0; i < 4; i++) { await p.click(".series a:has-text('›')"); await week(i + 2); }
+  await p.click("button:has-text('Edit details')");
+  await p.click("dialog button:has-text('Delete')");
+  await p.click("dialog button:has-text('This and 1 later week')");
+  await p.waitForSelector("h1:has-text('Events')");
+  await p.click("a.ev:has-text('Lectors, 9:00 Mass') >> nth=0");
+  ok(await p.waitForSelector(".series:has-text('week 1 of 4')", { timeout: 3000 }).then(() => true, () => false), "this and later weeks can be deleted together");
+  await go("Events");
+  await p.click("a.ev:has-text('Fall pierogi batch')");
+  ok(await p.waitForSelector(".series.quiet button:has-text('Repeat every')", { timeout: 3000 }).then(() => true, () => false), "a one-time event can be made weekly later");
+}
 await signOut();
 await signIn("helpme@example.org", "st-example");
 ok(await p.waitForSelector(".welcome:has-text(\"Here's how this works\")", { timeout: 3000 }).then(() => true, () => false), "a volunteer sees their own welcome");

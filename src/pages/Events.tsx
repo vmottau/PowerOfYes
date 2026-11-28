@@ -47,7 +47,7 @@ export function Events() {
         </>
       )}
       <Modal open={creating} onClose={() => setCreating(false)} labelledBy="ev-dlg-title">
-        {creating && <EventForm event={null} onCancel={() => setCreating(false)} onSaved={(ev) => { setCreating(false); toast(`Created ${ev.name}`); nav(`/events/${ev.id}`); }} />}
+        {creating && <EventForm event={null} onCancel={() => setCreating(false)} onSaved={(ev, added) => { setCreating(false); toast(added ? `Created ${ev.name} for ${added + 1} weeks` : `Created ${ev.name}`); nav(`/events/${ev.id}`); }} />}
       </Modal>
     </div>
   );
@@ -68,7 +68,12 @@ function EventRow({ ev, asg }: { ev: ChurchEvent; asg: Assignment[] }) {
       <div className="minw0">
         <h3>{ev.name}</h3>
         <p>{[ev.time, ev.place, area?.label].filter(Boolean).join(" · ") || " "}</p>
-        {ev.open_signup && !past && <span className="pill opensu">Open for sign-up</span>}
+        {(ev.series_id || (ev.open_signup && !past)) && (
+          <div className="pills">
+            {ev.series_id && <span className="pill weekly" title="Part of a weekly schedule">Weekly</span>}
+            {ev.open_signup && !past && <span className="pill opensu">Open for sign-up</span>}
+          </div>
+        )}
       </div>
       <div className="counts">
         {past ? <><b>{att}/{rs.length}</b> attended</> : <><b>{ev.needed ? `${rs.length}/${ev.needed}` : rs.length}</b> assigned{cant > 0 && <span className="cantflag">{cant} can't make it</span>}</>}

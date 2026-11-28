@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useApi, type Assignment, type AttendanceStatus } from "../api";
+import { useApi, type Assignment, type AttendanceStatus, type ChurchEvent } from "../api";
 import { useAppState } from "../App";
 import { Modal } from "../components/Modal";
 import { EventForm } from "../components/EventForm";
 import { PrintSheet } from "../components/PrintSheet";
 import { downloadCSV, fileSlug } from "../lib/export";
-import { fmtPhone, longDate, plural } from "../lib/format";
+import { addDays, dateParts, fmtPhone, isPast, longDate, plural, weekday } from "../lib/format";
 import { historyByVolunteer } from "../lib/history";
 import { copyText, errText, useLoad, useToast } from "../lib/hooks";
 import { Tip } from "../components/Tip";
@@ -29,6 +29,9 @@ export function EventDetail() {
   const [pickQ, setPickQ] = useState("");
   const [onlyInterested, setOnlyInterested] = useState(true);
   const [pickSel, setPickSel] = useState<Set<string>>(new Set());
+  const [moreWeeks, setMoreWeeks] = useState<string | null>(null);
+  // Moving to another week of a series keeps this page mounted, so start each week fresh.
+  useEffect(() => { setMoreWeeks(null); setPickSel(new Set()); setPickQ(""); }, [id]);
 
   const hist = useMemo(() => historyByVolunteer(data.data?.asg ?? [], data.data?.events ?? []), [data.data]);
 
@@ -62,6 +65,19 @@ export function EventDetail() {
   const when = [longDate(ev.date), ev.time].filter(Boolean).join(", ");
   const walkIns = Math.min(15, Math.max(3, (ev.needed ?? 0) - roster.length));
 
+  // Weekly series: the weeks in date order, and where this one sits.
+  const weeks = ev.series_id ? data.data.events.filter((e) => e.series_id === ev.series_id && e.date).sort((a, b) => a.date!.localeCompare(b.date!)) : [];
+  const wk = weeks.findIndex((e) => e.id === ev.id);
+  const prevWeek: ChurchEvent | undefined = wk > 0 ? weeks[wk - 1] : undefined;
+  const nextWeek: ChurchEvent | undefined = wk >= 0 && wk < weeks.length - 1 ? weeks[wk + 1] : undefined;
+  const lastWeek = weeks.length ? weeks[weeks.length - 1] : ev;
+  const laterWeeks = wk >= 0 ? weeks.length - 1 - wk : 0;
+  const prevRoster = prevWeek ? [...new Set(data.data.asg
+    .filter((a) => a.event_id === prevWeek.id && a.status !== "cant_make_it" && volById.has(a.volunteer_id) && !onRoster.has(a.volunteer_id))
+    .map((a) => a.volunteer_id))] : [];
+  const short = (d: string) => { const p = dateParts(d); return `${p.mon} ${p.day}`; };
+  const moreDefault = lastWeek.date ? addDays(lastWeek.date, 7 * 12) : "";
+
   function downloadRoster() {
     const status = (s: AttendanceStatus) => ATT.find((x) => x.id === s)!.label;
     downloadCSV(`${fileSlug(ev!.name)}${ev!.date ? "-" + ev!.date : ""}-roster.csv`,
@@ -82,6 +98,42 @@ export function EventDetail() {
         <button className="linkbtn" type="button" onClick={() => setEditing(true)}>Edit details</button>
       </div>
       {ev.notes && <p className="notes">{ev.notes}</p>}
+      {weeks.length > 0 ? (
+        <div className="series">
+          <div className="minw0">
+            <b>Repeats every {weekday(ev.date!)}</b>
+            <span> · week {wk + 1} of {weeks.length}, through {longDate(lastWeek.date)}</span>
+          </div>
+          <div className="actions">
+            {prevWeek && <Link className="btn small" to={`/events/${prevWeek.id}`}>‹ {short(prevWeek.date!)}</Link>}
+            {nextWeek && <Link className="btn small" to={`/events/${nextWeek.id}`}>{short(nextWeek.date!)} ›</Link>}
+            {moreWeeks === null && <button className="btn small" type="button" onClick={() => setMoreWeeks(moreDefault)}>Add more weeks</button>}
+            {prevRoster.length > 0 && (
+              <button className="btn small" type="button" onClick={() => void act(async () => {
+                const n = await api.assign(ev.id, prevRoster); toast(`Copied ${plural(n, "person", "people")} from ${short(prevWeek!.date!)}`);
+              })}>Copy roster from {short(prevWeek!.date!)} ({plural(prevRoster.length, "person", "people")})</button>
+            )}
+            {prevRoster.length > 0 && <Tip align="right">Puts everyone from last week's roster on this week too (not people who said they can't make it). Anyone already here is skipped.</Tip>}
+          </div>
+        </div>
+      ) : ev.date && !isPast(ev.date) && moreWeeks === null && (
+        <div className="series quiet">
+          <span className="muted">Happens every week?</span>
+          <button className="btn small" type="button" onClick={() => setMoreWeeks(moreDefault)}>Repeat every {weekday(ev.date)}</button>
+        </div>
+      )}
+      {moreWeeks !== null && lastWeek.date && (
+        <form className="series addweeks" onSubmit={(e) => { e.preventDefault(); void act(async () => {
+          const n = await api.repeatWeekly(ev.id, moreWeeks); setMoreWeeks(null);
+          toast(n ? `Added ${plural(n, "week")}, through ${longDate(addDays(lastWeek.date!, 7 * n))}` : "No weeks added. Pick a later date.");
+        }); }}>
+          <label htmlFor="ev-more">Repeat every {weekday(lastWeek.date)} through</label>
+          <input id="ev-more" type="date" min={addDays(lastWeek.date, 7)} max={addDays(lastWeek.date, 371)} value={moreWeeks} onChange={(e) => setMoreWeeks(e.target.value)} />
+          <button className="btn primary small" type="submit" disabled={!moreWeeks}>Add weeks</button>
+          <button className="btn small" type="button" onClick={() => setMoreWeeks(null)}>Cancel</button>
+          <p className="hint">New weeks copy the latest week's details, with an empty roster.</p>
+        </form>
+      )}
       <div className="tally">
         <div><b>{ev.needed ? `${rs.length}/${ev.needed}` : rs.length}</b><small>On roster</small></div>
         <div><b>{cnt("attended")}</b><small>Attended</small></div>
@@ -192,9 +244,9 @@ export function EventDetail() {
       />
 
       <Modal open={editing} onClose={() => setEditing(false)} labelledBy="ev-dlg-title">
-        {editing && <EventForm event={ev} onCancel={() => setEditing(false)}
+        {editing && <EventForm event={ev} laterWeeks={laterWeeks} onCancel={() => setEditing(false)}
           onSaved={() => { setEditing(false); toast("Saved"); void data.reload(); }}
-          onDeleted={() => { setEditing(false); toast(`Deleted ${ev.name}`); nav("/events"); }} />}
+          onDeleted={(n) => { setEditing(false); toast(n > 1 ? `Deleted ${plural(n, "week")} of ${ev.name}` : `Deleted ${ev.name}`); nav("/events"); }} />}
       </Modal>
     </div>
   );

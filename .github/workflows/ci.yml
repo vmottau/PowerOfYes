@@ -51,3 +51,4 @@ jobs:
           node e2e/import-flow.mjs http://localhost:4173/
           node e2e/shifts-flow.mjs http://localhost:4173/
           node e2e/hours-flow.mjs http://localhost:4173/
+          node e2e/password-flow.mjs http://localhost:4173/

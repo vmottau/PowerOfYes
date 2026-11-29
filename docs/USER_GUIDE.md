@@ -277,6 +277,8 @@ Colors, logo and app title are still set inside the church: click **Open**, then
 
 **Someone signed in and was asked to "Open your church's link".** They signed in without using the church's sign-up link. Send them the link from Manage → People & roles.
 
+**The app is stuck loading.** After about 8 seconds it says "This is taking longer than usual." Check the internet connection, then click **Reload**. If that doesn't help, click **Sign out** and sign in again.
+
 **Does the app cost anything?** No. The website and database run on free plans.
 
 **Who do I ask for help?** Volunteers and staff should ask their coordinator first. If the coordinator can't solve it, they contact the platform owner.

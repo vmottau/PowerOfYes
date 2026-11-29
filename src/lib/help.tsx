@@ -64,6 +64,7 @@ export const FAQS: Record<HelpRole, Faq[]> = {
     { q: "I filled out a paper card before. Do I need to fill it out again?", a: <>No. Sign in with the same email address that's on your paper card and your card shows up on its own.</> },
     { q: "It says to open my church's link.", a: <>You need to join through your church's sign-up link (from the bulletin, an email or the church website). Open that link, then sign in.</> },
     { q: "I need volunteer hours for Confirmation or school.", a: <>Look under <b>Your service hours</b> on your page. It adds up the hours from every event a coordinator marked you as attending. Click <b>Print my hours</b> and ask a coordinator to sign the page.</> },
+    { q: "The app is stuck loading.", a: <>After about 8 seconds it says <b>This is taking longer than usual</b>. Check your internet connection, then click <b>Reload</b>. If that doesn't help, click <b>Sign out</b> and sign in again.</> },
     { q: "Who do I ask for help?", a: <>Ask a coordinator at your church. They can pass your question on if they need to.</> },
     { q: "Who can see my information?", a: <>Only your church's coordinators and admins. Other volunteers can't see your card.</> },
   ],

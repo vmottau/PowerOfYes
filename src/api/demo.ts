@@ -17,7 +17,7 @@ import { eventTitle } from "../lib/shifts";
  * anyone else is a volunteer at whichever church link they came from.
  */
 type Row<T> = T & { church_id: string };
-interface Account { id: string; email: string; isPlatformAdmin: boolean; password?: string }
+interface Account { id: string; email: string; isPlatformAdmin: boolean; /** Salted SHA-256 of the demo password, never the password itself. */ pwHash?: string; pwSalt?: string }
 interface Store {
   accounts: Account[];
   churches: Church[];
@@ -36,6 +36,11 @@ interface Store {
 }
 
 const KEY = "pov-demo-v8";
+/** Demo data lives in localStorage, so keep only a salted hash of a demo password there. */
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + password));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const iso = (daysFromNow: number) => {
   const d = new Date(Date.now() + daysFromNow * 86400000);
@@ -255,14 +260,14 @@ export function createDemoApi(): Api {
       const cur = pickCurrentChurch(memberships, churchId);
       churchId = cur?.church.id ?? null;
       return out({ userId: a.id, email: a.email, isPlatformAdmin: a.isPlatformAdmin, memberships, current: cur?.church ?? null, profile: { id: a.id, email: a.email, role: cur?.role ?? "volunteer" },
-        hasPassword: !!a.password, resettingPassword: resetting });
+        hasPassword: !!a.pwHash, resettingPassword: resetting });
     },
     onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
 
     async sendSignInLink(email) { signInAs(email); },
     async signInWithPassword(email, password) {
       const a = s.accounts.find((x) => x.email === email.trim().toLowerCase());
-      if (!a?.password || a.password !== password) throw new Error("That email and password don't match. If you haven't set a password yet, use the email link instead.");
+      if (!a?.pwHash || !a.pwSalt || a.pwHash !== await hashPassword(password, a.pwSalt)) throw new Error("That email and password don't match. If you haven't set a password yet, use the email link instead.");
       s.sessionUserId = a.id; syncMe(); notify();
     },
     // Demo mode has no email, so "forgot password" signs you straight in and asks for a new one.
@@ -272,7 +277,7 @@ export function createDemoApi(): Api {
     },
     async setPassword(password) {
       const a = me(); if (!a) throw new Error("Please sign in again.");
-      a.password = password; resetting = false; save(); notify();
+      a.pwSalt = uid(); a.pwHash = await hashPassword(password, a.pwSalt); resetting = false; save(); notify();
     },
     skipPasswordReset() { resetting = false; notify(); },
     async signOut() { s.sessionUserId = null; churchId = null; resetting = false; save(); notify(); },

@@ -40,7 +40,11 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   let churchId: string | null = null;
   // Listen right away: the "reset your password" link is handled while the client starts up.
   let resetting = false;
-  sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") resetting = true; });
+  // A sign-out in another tab cancels it too, so the next person to sign in isn't asked for a new password.
+  sb.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") resetting = true;
+    if (event === "SIGNED_OUT") resetting = false;
+  });
 
   async function currentUser() {
     const { data } = await sb.auth.getUser();

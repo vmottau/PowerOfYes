@@ -21,7 +21,8 @@ const shot = async (name, full = false) => { if (shots) await p.screenshot({ pat
 async function decode(src) {
   const px = await p.evaluate(async (src) => {
     const img = new Image(); img.src = src; await img.decode();
-    const w = 600, h = Math.round((img.height / img.width) * w);
+    // Read big images at full size: shrinking the poster to an odd scale blurs its squares, which no phone camera does.
+    const w = Math.max(600, Math.min(img.width, 1600)), h = Math.round((img.height / img.width) * w);
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const ctx = c.getContext("2d"); ctx.drawImage(img, 0, 0, w, h);
     return { w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) };

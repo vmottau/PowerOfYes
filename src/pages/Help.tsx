@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader, useAppState } from "../App";
 import { useApi } from "../api";
+import { PasswordCard } from "../components/Password";
 import { FAQS, FIRST_STEPS, ROLE_NAMES, useWelcome, type HelpRole } from "../lib/help";
 
 const GUIDE_URL = "https://github.com/vmottau/PowerOfYes/blob/main/docs/USER_GUIDE.md";
@@ -64,6 +65,9 @@ export function Help() {
           ))}
         </div>
       </section>
+
+      {/* Also on "My card", but the platform owner may not have one, so everyone can find it here. */}
+      <PasswordCard />
 
       {staff && (
         <section className="panel">

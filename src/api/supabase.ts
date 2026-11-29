@@ -21,6 +21,15 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
+/** Supabase's sign-in and password messages, in plainer words. */
+function passwordError(msg: string): string {
+  if (/invalid login credentials/i.test(msg)) return "That email and password don't match. If you haven't set a password yet, use the email link instead.";
+  if (/reauthenticat/i.test(msg)) return "For your safety, sign out and sign back in with an email link, then set your password right away.";
+  if (/different from the old/i.test(msg)) return "That's your current password. Pick a new one.";
+  if (/at least \d+ characters|weak|pwned|leaked/i.test(msg)) return `Please pick a stronger password. ${msg}`;
+  return msg;
+}
+
 const CHURCH_COLS = "id, slug, org_name, app_title, tagline, primary_color, accent_color, logo, active";
 
 export function createSupabaseApi(url: string, anonKey: string): Api {
@@ -29,6 +38,13 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   });
   let synced: string | null = null;
   let churchId: string | null = null;
+  // Listen right away: the "reset your password" link is handled while the client starts up.
+  let resetting = false;
+  // A sign-out in another tab cancels it too, so the next person to sign in isn't asked for a new password.
+  sb.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") resetting = true;
+    if (event === "SIGNED_OUT") resetting = false;
+  });
 
   async function currentUser() {
     const { data } = await sb.auth.getUser();
@@ -72,12 +88,13 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       return {
         userId: user.id, email, isPlatformAdmin, memberships, current: current?.church ?? null,
         profile: { id: user.id, email, role: current?.role ?? "volunteer" },
+        hasPassword: !!user.user_metadata?.has_password, resettingPassword: resetting,
       };
     },
 
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange((event) => {
-        if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") setTimeout(cb, 0);
+        if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED" || event === "PASSWORD_RECOVERY") setTimeout(cb, 0);
       });
       return () => data.subscription.unsubscribe();
     },
@@ -88,6 +105,25 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       if (error) throw new Error(error.message);
     },
 
+    async signInWithPassword(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(passwordError(error.message));
+    },
+
+    async sendPasswordReset(email) {
+      const redirect = window.location.origin + window.location.pathname;
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect });
+      if (error) throw new Error(error.message);
+    },
+
+    async setPassword(password) {
+      const { error } = await sb.auth.updateUser({ password, data: { has_password: true } });
+      if (error) throw new Error(passwordError(error.message));
+      resetting = false;
+    },
+
+    skipPasswordReset() { resetting = false; },
+
     forgetLocalSignIn() {
       // Supabase's default key for this project, plus the companion keys it keeps beside it
       // (like the "-code-verifier" for an email link that hasn't been opened yet).
@@ -97,9 +133,11 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       } catch { /* private mode */ }
       synced = null;
       churchId = null;
+      resetting = false;
     },
 
     async signOut() {
+      resetting = false;
       await sb.auth.signOut();
       synced = null;
       churchId = null;

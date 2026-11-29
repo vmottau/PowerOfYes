@@ -635,3 +635,11 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .series.addweeks label { font-weight: 600; }
 .series.addweeks .hint { flex-basis: 100%; }
 .repeatopt .row { margin-top: 8px; }
+
+/* ---------- passwords ---------- */
+.showpw { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+.showpw input { width: 18px; height: 18px; accent-color: var(--primary); }
+.signin-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.signin-tabs button { border: none; background: none; padding: 9px 8px; border-radius: 9px; font-weight: 700; color: var(--muted); }
+.signin-tabs button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.signin-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }

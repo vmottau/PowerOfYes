@@ -54,5 +54,14 @@ await p.goto(base + "#/c/st-example"); await p.reload();
 await p.waitForSelector("h2:has-text('Volunteer at St. Example Parish')");
 ok(await brand() === DEFAULT, "St. Example's link shows St. Example's colors, not Grace's");
 
+// 6. Signed in at Grace, a St. Example link opened in the same tab joins and switches to St. Example
+await p.goto(base); await p.evaluate(() => localStorage.removeItem("pov-pending-church-slug")); await p.reload();
+await p.fill("#signin-email", "newcomer@example.org"); await p.click("button[type=submit]");
+await p.waitForSelector("main.content");
+await p.waitForFunction((c) => getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() === c, GRACE);
+await p.evaluate(() => { location.hash = "#/c/st-example"; });
+await p.waitForFunction(() => !location.hash.startsWith("#/c/") && document.body.textContent.includes("St. Example Parish"));
+ok(await brand() === DEFAULT, "signed in, a church link opened in the same tab switches to that church");
+
 ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 await b.close();

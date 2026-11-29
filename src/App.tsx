@@ -59,7 +59,12 @@ export function App() {
   // A church link opened in a tab that already has the app open only changes the part after #, which doesn't
   // reload the page, so watch for it too.
   useEffect(() => {
-    const onHash = () => { if (/^#\/c\//i.test(window.location.hash)) setLinkSlug(readChurchLink()); };
+    const onHash = () => {
+      if (!/^#\/c\//i.test(window.location.hash)) return;
+      const slug = readChurchLink();
+      // Reset the lookup with the slug, so nothing acts on the previous link's result.
+      setLinkSlug((prev) => { if (prev !== slug) setLinkChurch(undefined); return slug; });
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -82,7 +87,8 @@ export function App() {
     let live = true;
     api.getChurchBySlug(lastSlug).then((c) => {
       if (!live) return;
-      if (!c) { forgetChurchLook(); setLastLook(null); } // renamed or removed: fall back to the app's own look
+      if (c) { rememberChurchLook(c); setLastLook(lastChurchLook()); } // keep the latest look for next time
+      else { forgetChurchLook(); setLastLook(null); } // renamed or removed: fall back to the app's own look
       setHomeChurch(c);
     }, () => { /* offline: keep the remembered look */ });
     return () => { live = false; };
@@ -115,7 +121,9 @@ export function App() {
   // church last used in this browser (the remembered one until it's checked).
   const signedOutLook = linkSlug ? linkChurch : homeChurch === undefined ? lastLook : homeChurch;
   const lookFrom = session?.current ?? (session ? null : signedOutLook) ?? null;
-  useEffect(() => { setSaved(lookFrom ? pickBranding(lookFrom) : DEFAULT_BRANDING); }, [lookFrom, setSaved]);
+  // While a church link is still being looked up, keep the look already on screen.
+  const linkPending = !session?.current && !!linkSlug && linkChurch === undefined;
+  useEffect(() => { if (!linkPending) setSaved(lookFrom ? pickBranding(lookFrom) : DEFAULT_BRANDING); }, [lookFrom, linkPending, setSaved]);
   const current = session?.current ?? null;
   useEffect(() => { if (current) { rememberChurchLook(current); setLastLook(lastChurchLook()); } }, [current]);
   const signInChurch = linkSlug ? linkChurch ?? null : homeChurch?.active ? homeChurch : null;

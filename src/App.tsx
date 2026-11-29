@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useApi, type Church, type Ministry, type Session } from "./api";
 import { resetDemo } from "./api/demo";
-import { clearChurchLink, readChurchLink } from "./api/churchChoice";
+import { clearChurchLink, forgetChurchLook, lastChurchLook, readChurchLink, rememberChurchLook } from "./api/churchChoice";
 import { DEFAULT_MINISTRIES } from "./lib/ministries";
 import { DEFAULT_BRANDING } from "./lib/brandingDefaults";
 import { Logo, pickBranding, useBranding } from "./lib/branding";
@@ -42,6 +42,10 @@ export function App() {
   const { setSaved } = useBranding();
   const [linkSlug, setLinkSlug] = useState<string | null>(() => readChurchLink());
   const [linkChurch, setLinkChurch] = useState<Church | null | undefined>(undefined);
+  // The church this browser last used (kept after signing out), and its current look once it's checked.
+  const [lastLook, setLastLook] = useState(() => lastChurchLook());
+  const [homeChurch, setHomeChurch] = useState<Church | null | undefined>(undefined);
+  const lastSlug = lastLook?.slug ?? null;
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [ministries, setMinistries] = useState<Ministry[]>(DEFAULT_MINISTRIES);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -52,11 +56,43 @@ export function App() {
   }, [api]);
   useEffect(() => { void refresh(); return api.onAuthChange(() => void refresh()); }, [api, refresh]);
 
+  // A church link opened in a tab that already has the app open only changes the part after #, which doesn't
+  // reload the page, so watch for it too.
+  useEffect(() => {
+    const onHash = () => {
+      if (!/^#\/c\//i.test(window.location.hash)) return;
+      const slug = readChurchLink();
+      // Reset the lookup with the slug, so nothing acts on the previous link's result.
+      setLinkSlug((prev) => { if (prev !== slug) setLinkChurch(undefined); return slug; });
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   // The church behind a link like /#/c/st-marys: show its look on the sign-in page.
   useEffect(() => {
+    setLinkChurch(undefined);
     if (!linkSlug) { setLinkChurch(null); return; }
-    api.getChurchBySlug(linkSlug).then(setLinkChurch, () => setLinkChurch(null));
+    let live = true;
+    api.getChurchBySlug(linkSlug).then((c) => { if (live) setLinkChurch(c); }, () => { if (live) setLinkChurch(null); });
+    return () => { live = false; };
   }, [api, linkSlug]);
+
+  // Without a link, a returning person sees the sign-in page of the church they last used here.
+  // Its look is fetched fresh (the public sign-in look only) in case an admin changed it since.
+  const signedOut = session === null;
+  useEffect(() => {
+    setHomeChurch(undefined);
+    if (!signedOut || linkSlug || !lastSlug) return;
+    let live = true;
+    api.getChurchBySlug(lastSlug).then((c) => {
+      if (!live) return;
+      if (c) { rememberChurchLook(c); setLastLook(lastChurchLook()); } // keep the latest look for next time
+      else { forgetChurchLook(); setLastLook(null); } // renamed or removed: fall back to the app's own look
+      setHomeChurch(c);
+    }, () => { /* offline: keep the remembered look */ });
+    return () => { live = false; };
+  }, [api, signedOut, linkSlug, lastSlug]);
 
   // Once signed in with a church link, join that church (or just switch to it).
   useEffect(() => {
@@ -81,14 +117,22 @@ export function App() {
   }, [api, churchId]);
   useEffect(() => { void reloadMinistries(); }, [reloadMinistries]);
 
-  // Show the current church's look (or the linked church's on the sign-in page).
-  const lookFrom = session?.current ?? (session ? null : linkChurch) ?? null;
-  useEffect(() => { setSaved(lookFrom ? pickBranding(lookFrom) : DEFAULT_BRANDING); }, [lookFrom, setSaved]);
+  // Show the current church's look. Signed out, show the linked church's look, or else the look of the
+  // church last used in this browser (the remembered one until it's checked).
+  const signedOutLook = linkSlug ? linkChurch : homeChurch === undefined ? lastLook : homeChurch;
+  const lookFrom = session?.current ?? (session ? null : signedOutLook) ?? null;
+  // While a church link is still being looked up, keep the look already on screen.
+  const linkPending = !session?.current && !!linkSlug && linkChurch === undefined;
+  useEffect(() => { if (!linkPending) setSaved(lookFrom ? pickBranding(lookFrom) : DEFAULT_BRANDING); }, [lookFrom, linkPending, setSaved]);
+  const current = session?.current ?? null;
+  useEffect(() => { if (current) { rememberChurchLook(current); setLastLook(lastChurchLook()); } }, [current]);
+  const signInChurch = linkSlug ? linkChurch ?? null : homeChurch?.active ? homeChurch : null;
 
   const switchChurch = useCallback(async (id: string) => { api.setCurrentChurch(id); await refresh(); }, [api, refresh]);
 
-  if (session === undefined || (session && linkSlug)) return <Boot onSignOut={() => forgetSignIn(api)} />;
-  if (!session) return <SignIn error={loadError} church={linkChurch ?? null} badLink={!!linkSlug && linkChurch === null} />;
+  // With a church link, wait for that church before showing a sign-in page, so it never flashes the default look.
+  if (session === undefined || (session && linkSlug) || (linkSlug && linkChurch === undefined)) return <Boot onSignOut={() => forgetSignIn(api)} />;
+  if (!session) return <SignIn error={loadError} church={signInChurch} badLink={!!linkSlug && linkChurch === null} />;
 
   const state: AppState = { session, church: session.current, ministries, reloadMinistries, refreshSession: refresh, switchChurch };
   return (

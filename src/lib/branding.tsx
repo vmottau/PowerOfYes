@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Branding } from "../api";
 import { DEFAULT_BRANDING } from "./brandingDefaults";
+import { lastChurchLook } from "../api/churchChoice";
 
 interface Ctx {
   /** What's on screen: the saved look, or the admin's unsaved preview. */
@@ -80,7 +81,11 @@ export const pickBranding = (b: Branding): Branding => ({
 });
 
 export function BrandingProvider({ children }: { children: ReactNode }) {
-  const [saved, setSaved] = useState<Branding>(DEFAULT_BRANDING);
+  // Start from the look of the church last used in this browser, so the loading screen isn't the default purple.
+  const [saved, setSaved] = useState<Branding>(() => {
+    const last = lastChurchLook();
+    return last ? { ...pickBranding(last), app_title: last.app_title || DEFAULT_BRANDING.app_title } : DEFAULT_BRANDING;
+  });
   const [previewing, preview] = useState<Branding | null>(null);
   const shown = previewing ?? saved;
   useEffect(() => { applyBranding(shown); }, [shown]);

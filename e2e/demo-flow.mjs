@@ -516,8 +516,9 @@ for (const path of ["#/home", "#/volunteers", "#/events", "#/followups", "#/mana
   const w = await p.evaluate(() => document.documentElement.scrollWidth);
   ok(w <= 390, `no sideways scroll on ${path} at phone width (${w})`);
 }
+ok(!(await p.isVisible(".sidebar a.navitem")), "the closed phone menu can't be tabbed into");
 await p.click("button[aria-label='Open menu']"); await p.waitForSelector(".sidebar.open"); await p.waitForTimeout(400);
-ok(true, "phone menu opens");
+ok(await p.isVisible(".sidebar a.navitem"), "phone menu opens");
 await shot("6-phone-menu", false);
 ok(errors.length === 0, "no console errors " + JSON.stringify(errors));
 await b.close();

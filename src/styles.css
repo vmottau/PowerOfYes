@@ -147,8 +147,9 @@ fieldset.events .checks input { accent-color: var(--accent); }
   .mobilebar { display: flex; position: sticky; top: 0; z-index: 25; background: var(--side-bg); color: var(--side-fg); padding: 10px 8px 10px 16px; align-items: center; justify-content: space-between; }
   .mobilebar .brandrow { display: flex; gap: 10px; align-items: center; min-width: 0; }
   .mobilebar .apptitle { font-family: var(--display); font-weight: 800; font-size: 20px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sidebar { transform: translateX(-100%); transition: transform .2s ease; top: 0 !important; box-shadow: 0 0 40px rgb(0 0 0 / .3); }
-  .sidebar.open { transform: none; }
+  /* Closed, the menu is hidden too (not just moved off-screen), so keyboards and screen readers skip it. */
+  .sidebar { transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility .2s; top: 0 !important; box-shadow: 0 0 40px rgb(0 0 0 / .3); }
+  .sidebar.open { transform: none; visibility: visible; }
   .scrim { display: block; position: fixed; inset: 0; background: rgb(10 5 20 / .45); z-index: 29; }
   .content { margin-left: 0; padding-top: 20px; }
 }

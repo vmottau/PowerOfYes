@@ -88,6 +88,17 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       if (error) throw new Error(error.message);
     },
 
+    forgetLocalSignIn() {
+      // Supabase's default key for this project, plus the companion keys it keeps beside it
+      // (like the "-code-verifier" for an email link that hasn't been opened yet).
+      const key = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
+      try {
+        for (const k of Object.keys(localStorage)) if (k === key || k.startsWith(`${key}-`)) localStorage.removeItem(k);
+      } catch { /* private mode */ }
+      synced = null;
+      churchId = null;
+    },
+
     async signOut() {
       await sb.auth.signOut();
       synced = null;

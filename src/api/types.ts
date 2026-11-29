@@ -220,6 +220,8 @@ export interface Api {
   /** Sends a sign-in link to the email address. */
   sendSignInLink(email: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Drops this app's saved sign-in in this browser right away, without asking the server. */
+  forgetLocalSignIn(): void;
   /** Joins a church as a volunteer (or with the role someone invited them with). */
   joinChurch(slug: string): Promise<string>;
   /** Picks which of the person's churches the app shows; all church data below is for this church. */

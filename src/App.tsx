@@ -56,10 +56,21 @@ export function App() {
   }, [api]);
   useEffect(() => { void refresh(); return api.onAuthChange(() => void refresh()); }, [api, refresh]);
 
+  // A church link opened in a tab that already has the app open only changes the part after #, which doesn't
+  // reload the page, so watch for it too.
+  useEffect(() => {
+    const onHash = () => { if (/^#\/c\//i.test(window.location.hash)) setLinkSlug(readChurchLink()); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   // The church behind a link like /#/c/st-marys: show its look on the sign-in page.
   useEffect(() => {
+    setLinkChurch(undefined);
     if (!linkSlug) { setLinkChurch(null); return; }
-    api.getChurchBySlug(linkSlug).then(setLinkChurch, () => setLinkChurch(null));
+    let live = true;
+    api.getChurchBySlug(linkSlug).then((c) => { if (live) setLinkChurch(c); }, () => { if (live) setLinkChurch(null); });
+    return () => { live = false; };
   }, [api, linkSlug]);
 
   // Without a link, a returning person sees the sign-in page of the church they last used here.
@@ -111,7 +122,8 @@ export function App() {
 
   const switchChurch = useCallback(async (id: string) => { api.setCurrentChurch(id); await refresh(); }, [api, refresh]);
 
-  if (session === undefined || (session && linkSlug)) return <Boot onSignOut={() => forgetSignIn(api)} />;
+  // With a church link, wait for that church before showing a sign-in page, so it never flashes the default look.
+  if (session === undefined || (session && linkSlug) || (linkSlug && linkChurch === undefined)) return <Boot onSignOut={() => forgetSignIn(api)} />;
   if (!session) return <SignIn error={loadError} church={signInChurch} badLink={!!linkSlug && linkChurch === null} />;
 
   const state: AppState = { session, church: session.current, ministries, reloadMinistries, refreshSession: refresh, switchChurch };

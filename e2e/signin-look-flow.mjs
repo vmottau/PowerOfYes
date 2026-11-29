@@ -21,13 +21,18 @@ await p.goto(base); await p.evaluate(() => localStorage.clear()); await p.reload
 await p.waitForSelector("#signin-email");
 ok(await brand() === DEFAULT, "a first visit with no church link uses the app's own colors");
 
-// 1. Grace's link: its sign-in page is in Grace's colors
+// 1. Grace's link opened in a tab that already has the app open (only the # part changes, no reload)
+await p.evaluate(() => { location.hash = "#/c/grace"; });
+await p.waitForSelector("h2:has-text('Volunteer at Grace Community Church')");
+ok(await brand() === GRACE, "Grace's link opened in an open tab shows Grace's sign-in page and colors");
+
+// 2. Grace's link in a fresh page: its sign-in page is in Grace's colors
 await p.goto(base + "#/c/grace"); await p.reload();
 await p.waitForSelector("h2:has-text('Volunteer at Grace Community Church')");
 ok(await brand() === GRACE, "Grace's link shows Grace's colors on its sign-in page");
 await shot("grace-link");
 
-// 2. Sign up through the link, then sign out: the sign-in page keeps Grace's look
+// 3. Sign up through the link, then sign out: the sign-in page keeps Grace's look
 await p.fill("#signin-email", "newcomer@example.org"); await p.click("button[type=submit]");
 await p.waitForSelector("main.content"); await p.waitForFunction((c) => getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() === c, GRACE, { timeout: 5000 }).catch(() => {});
 ok(await brand() === GRACE, "signed in at Grace, the app is in Grace's colors");
@@ -36,7 +41,7 @@ await p.waitForSelector("#signin-email");
 ok(await brand() === GRACE, "after signing out, the sign-in page is still in Grace's colors");
 ok(await p.waitForSelector("h2:has-text('Volunteer at Grace Community Church')").then(() => true, () => false), "and names Grace");
 
-// 3. Coming back later to the plain address (no link) shows Grace's look, from the first paint
+// 4. Coming back later to the plain address (no link) shows Grace's look, from the first paint
 await p.goto(base); await p.reload();
 await p.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() !== "");
 ok(await brand() === GRACE, "the plain address starts in Grace's colors, even before sign-in is checked");
@@ -44,7 +49,7 @@ await p.waitForSelector("h2:has-text('Volunteer at Grace Community Church')");
 ok(await brand() === GRACE, "and its sign-in page is Grace's");
 await shot("grace-return");
 
-// 4. Another church's link still wins over the remembered one
+// 5. Another church's link still wins over the remembered one
 await p.goto(base + "#/c/st-example"); await p.reload();
 await p.waitForSelector("h2:has-text('Volunteer at St. Example Parish')");
 ok(await brand() === DEFAULT, "St. Example's link shows St. Example's colors, not Grace's");

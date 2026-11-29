@@ -81,7 +81,7 @@ export function Help() {
 
       <p className="muted small helpfoot">
         Still stuck? {staff ? "Volunteers ask their coordinator, and coordinators contact the platform owner." : "Ask a coordinator at your church. They can pass it on if needed."}
-        {" "}<Link to="/">Back to my home page</Link>
+        {" "}<Link to="/">{staff ? "Back to my home page" : "Back to my volunteer page"}</Link>
       </p>
     </div>
   );

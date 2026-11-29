@@ -281,7 +281,7 @@ await signOut();
 // 5. The same volunteer opens a second church's link and can switch between their own two churches only
 await signIn("newbie@example.org", "grace");
 await p.waitForSelector("text=Fill in your volunteer card");
-ok(await p.isVisible(".apptitle:has-text('Serve at Grace')"), "volunteer joined a second church through its link and sees its look");
+ok(await p.isVisible(".sidebar .apptitle:has-text('Serve at Grace')"), "volunteer joined a second church through its link and sees its look");
 ok((await p.locator("select[aria-label='Switch church']").count()) === 0, "no church picker on the card page");
 await signOut();
 await signIn("newbie@example.org", "st-example");
@@ -495,9 +495,17 @@ await shot("5b-help");
 await signOut();
 await signIn("helpme@example.org", "st-example");
 ok(await p.waitForSelector(".welcome:has-text(\"Here's how this works\")", { timeout: 3000 }).then(() => true, () => false), "a volunteer sees their own welcome");
-await p.click(".mobilebar a[aria-label='Help']");
+ok(await p.isVisible("a.navitem:has-text('My volunteer page')") && await p.isVisible("a.navitem:has-text('Help')"), "a volunteer has a menu with their page and Help");
+await p.click(".welcome button:has-text('Got it')");
+ok(!(await p.isVisible(".welcome")), "a volunteer can hide their welcome box");
+await p.click(".welcome-again button:has-text('Show welcome tips')");
+ok(await p.isVisible(".welcome:has-text(\"Here's how this works\")"), "a volunteer can bring the welcome box back from their page");
+await go("Help");
 await p.waitForSelector("h1:has-text('Help')");
 ok(!(await p.isVisible("[role=tab]")), "volunteers see only their own answers");
+await go("My volunteer page");
+await p.waitForSelector(".mypage");
+ok(true, "a volunteer gets back to their page from Help through the menu");
 await signOut();
 await signIn("office@stmarys.example");
 

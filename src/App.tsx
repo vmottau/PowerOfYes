@@ -190,7 +190,6 @@ function Shell() {
   const { session, church } = useAppState();
   const role = church ? session.profile.role : "volunteer";
   const staff = !!church && (role === "coordinator" || role === "admin");
-  const wide = staff || session.isPlatformAdmin;
   const [menuOpen, setMenuOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => { setMenuOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
@@ -212,7 +211,7 @@ function Shell() {
 
 
   return (
-    <div className={"shell" + (wide ? "" : " shell-simple")}>
+    <div className="shell">
       {api.mode === "demo" && (
         <div className="demobar">
           Demo mode: sample data that stays in this browser. Signed in as {session.email}.
@@ -221,16 +220,9 @@ function Shell() {
       )}
       <header className="mobilebar">
         <div className="brandrow"><Logo size={32} /><span className="apptitle">{branding.app_title}</span></div>
-        {wide ? (
-          <button className="iconbtn" type="button" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-            <Icon name={menuOpen ? "x" : "menu"} />
-          </button>
-        ) : (
-          <div className="mobileright">
-            <NavLink className="iconbtn" to="/help" aria-label="Help" title="Help"><Icon name="help" /></NavLink>
-            <button className="iconbtn" type="button" aria-label="Sign out" onClick={() => signOut(api)}><Icon name="logout" /></button>
-          </div>
-        )}
+        <button className="iconbtn" type="button" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          <Icon name={menuOpen ? "x" : "menu"} />
+        </button>
       </header>
       <aside className={"sidebar" + (menuOpen ? " open" : "")}>
         <div className="brandblock">

@@ -9,7 +9,7 @@ The safest way to learn the app is demo mode: it uses made-up people and events,
 1. Open this link on a computer, tablet or phone: <https://vmottau.github.io/PowerOfYes/?demo>
 2. On the sign-in page, under **Demo mode**, click one of the role buttons: **Volunteer**, **Coordinator**, **Church admin** or **Platform owner**. It fills in a sample email for you.
 3. Click **Sign in (demo)**. There's no email to check in demo mode. (You can also try **Set a password** on your page, then sign out and sign back in with **Use my password**.)
-4. To try a different role, click the sign-out icon (an arrow next to the email at the bottom of the menu, or at the top right on a phone), then pick another role.
+4. To try a different role, click the sign-out icon (an arrow next to the email at the bottom of the menu; on a phone, open the menu with the button at the top right first), then pick another role.
 5. A bar across the top reminds you that you're in demo mode. Click **Reset demo** in that bar any time to put all the sample data back the way it started.
 
 The sample church is called **St. Example Parish**, and the sample volunteers have names like "Example: Ann Example" so nobody mistakes them for real people. A second sample church, Grace Community Church, shows how each church gets its own name and colors.
@@ -31,13 +31,13 @@ Everyone signs in the same way, whatever their role. The first time, you type yo
 
 ## Help inside the app
 
-- **Help** in the menu (the **?** icon at the top on a volunteer's phone) has short answers for each role. Staff can also read the volunteers' answers, so they can help someone over the phone.
-- The first time someone signs in, a short **welcome box** on their home page shows three things to start with. **Got it** hides it; **Show the welcome box again** on the Help page brings it back.
+- **Help** in the menu has short answers for each role. Staff can also read the volunteers' answers, so they can help someone over the phone.
+- The first time someone signs in, a short **welcome box** on their home page shows three things to start with. **Got it** hides it; the small **Show welcome tips** link left in its place (or **Show the welcome box again** on the Help page) brings it back.
 - Small **?** buttons next to the trickier controls explain them in a sentence. Click one to open it; click anywhere else or press Escape to close it.
 
 ## For volunteers
 
-Volunteers have one page, **My volunteer page**, with their card at the top and their schedule below it. In demo mode, sign in as **Volunteer** to see it.
+Volunteers have a short menu with two items: **My volunteer page**, with their card at the top and their schedule below it, and **Help**. On a wide screen the menu sits on the left, as it does for staff; on a phone it opens from the button at the top right. In demo mode, sign in as **Volunteer** to see it.
 
 ### Signing up for the first time
 

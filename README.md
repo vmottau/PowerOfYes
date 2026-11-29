@@ -2,7 +2,7 @@
 
 A web app for the parish volunteer program. It replaces the paper "Power of Yes" cards.
 
-- **Volunteers** sign in with their email (no password), fill in the same card online, and see where they're scheduled. If they can't make an event, they press **Can't make it** on *My card*: their spot opens up, and coordinators see it on their home page and get a follow-up to find someone else.
+- **Volunteers** sign in with an emailed link the first time, then can set a password if they'd rather not check their email. They fill in the same card online, and see where they're scheduled. If they can't make an event, they press **Can't make it** on *My card*: their spot opens up, and coordinators see it on their home page and get a follow-up to find someone else.
 - **Coordinators** see every volunteer by area of interest, type in paper cards, create events and projects, assign people, and mark who showed up.
 - **Coordinators** can bring in a whole stack of paper cards at once: type them into a spreadsheet (there's a blank template), upload it under **Volunteers → Import spreadsheet**, and check a preview that flags missing names, broken emails and people who are already listed before anything is saved.
 - **Open sign-up:** a coordinator can tick **Open for sign-up** on an event. Volunteers who checked that event's area (or everyone, for a general event) then see it on *My card* and can press **Sign me up** until the "Volunteers needed" number is reached. A spot freed by **Can't make it** opens up again. On the roster, people who signed themselves up are marked "Signed up online".
@@ -54,7 +54,7 @@ Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts
 2. Open **SQL Editor → New query**, paste everything from [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
 3. Open **Authentication → URL Configuration**:
    - **Site URL:** your site's address, `https://vmottau.github.io/PowerOfYes/`
-   - **Redirect URLs:** add the same address.
+   - **Redirect URLs:** add the same address. Sign-in links and "forgot password" links both come back here.
 4. Open **Project Settings → API** and copy the **Project URL** and the **anon / public** key. The anon key is meant to be public; the access rules in the database protect the data.
 
 ### 2. Connect GitHub
@@ -70,6 +70,9 @@ Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts
 3. The church's admin signs in with that email and runs the church. Under **Manage → People & roles** they can invite coordinators by email and copy the church's sign-up link to share with the parish.
 
 To add another church later, repeat step 2.
+
+### Passwords (optional for each person)
+Everyone signs up with an email link, which proves the address is theirs. After that, anyone (volunteer, coordinator, admin or platform owner) can click **Set a password** under **How you sign in** on their page and use **Use my password** on the sign-in page from then on. **Forgot password?** emails a reset link. This uses Supabase's built-in email and password sign-in, so there's nothing new to run in the SQL Editor. In **Authentication → Sign In / Providers → Email**, leave **Email** turned on (it already is for sign-in links), and leave **Secure password change** off; if it's on, people who've been signed in for more than a day are asked to sign in again before they can change their password. The reset email's wording is under **Authentication → Emails → Reset Password**.
 
 ### 4. Before inviting the whole parish: email sending
 Supabase's built-in email sender only allows a few sign-in emails per hour. That's fine for testing. Before announcing the site, connect a real email sender under **Authentication → Emails → SMTP Settings** (the parish's email provider, or a free service such as Brevo or Resend). You can also edit the sign-in email's wording on the same page.
@@ -148,6 +151,7 @@ npm run test:e2e
 node e2e/import-flow.mjs
 node e2e/qr-flow.mjs
 node e2e/hours-flow.mjs
+node e2e/password-flow.mjs
 ```
 
 ## Ideas for later

@@ -205,6 +205,10 @@ export interface Session {
   current: Church | null;
   /** This person as seen in the current church. */
   profile: Profile;
+  /** They've chosen a password, so they can sign in without an email link. */
+  hasPassword: boolean;
+  /** They just opened a "reset your password" email, so the app should ask for a new password. */
+  resettingPassword: boolean;
 }
 
 /** Everything the screens need. Two implementations: Supabase (real) and demo (in the browser). */
@@ -219,6 +223,14 @@ export interface Api {
   onAuthChange(cb: () => void): () => void;
   /** Sends a sign-in link to the email address. */
   sendSignInLink(email: string): Promise<void>;
+  /** Signs in with an email and the password they chose earlier. */
+  signInWithPassword(email: string, password: string): Promise<void>;
+  /** Emails a link that signs them in and asks them to choose a new password. */
+  sendPasswordReset(email: string): Promise<void>;
+  /** Sets or changes the signed-in person's password. */
+  setPassword(password: string): Promise<void>;
+  /** Not now: closes the "choose a new password" box after a reset link without changing anything. */
+  skipPasswordReset(): void;
   signOut(): Promise<void>;
   /** Joins a church as a volunteer (or with the role someone invited them with). */
   joinChurch(slug: string): Promise<string>;

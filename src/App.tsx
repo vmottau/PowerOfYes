@@ -20,6 +20,7 @@ import { Manage } from "./pages/Manage";
 import { Churches } from "./pages/Churches";
 import { Help, helpRoleOf } from "./pages/Help";
 import { Welcome } from "./components/Welcome";
+import { ResetPasswordPrompt } from "./components/Password";
 
 interface AppState {
   session: Session;
@@ -94,6 +95,7 @@ export function App() {
     <AppContext.Provider value={state}>
       <HashRouter>
         {!session.current && !session.isPlatformAdmin ? <ChooseChurch error={loadError} /> : <Shell />}
+        <ResetPasswordPrompt />
       </HashRouter>
     </AppContext.Provider>
   );

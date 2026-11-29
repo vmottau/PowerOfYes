@@ -17,7 +17,7 @@ import { eventTitle } from "../lib/shifts";
  * anyone else is a volunteer at whichever church link they came from.
  */
 type Row<T> = T & { church_id: string };
-interface Account { id: string; email: string; isPlatformAdmin: boolean }
+interface Account { id: string; email: string; isPlatformAdmin: boolean; password?: string }
 interface Store {
   accounts: Account[];
   churches: Church[];
@@ -123,6 +123,7 @@ function load(): Store {
 export function createDemoApi(): Api {
   const s = load();
   let churchId: string | null = null;
+  let resetting = false;
   const listeners = new Set<() => void>();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* demo only */ } };
   const out = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), 50));
@@ -229,6 +230,16 @@ export function createDemoApi(): Api {
     save();
   }
 
+  /** Demo mode skips the email: signing in with an address just signs you in (making the account if it's new). */
+  function signInAs(email: string) {
+    const e = email.trim().toLowerCase();
+    let a = s.accounts.find((x) => x.email === e);
+    if (!a) { a = { id: uid(), email: e, isPlatformAdmin: e.startsWith("owner") }; s.accounts.push(a); }
+    s.sessionUserId = a.id;
+    syncMe();
+    notify();
+  }
+
   return {
     mode: "demo",
 
@@ -243,19 +254,28 @@ export function createDemoApi(): Api {
       memberships.sort((x, y) => x.church.org_name.localeCompare(y.church.org_name));
       const cur = pickCurrentChurch(memberships, churchId);
       churchId = cur?.church.id ?? null;
-      return out({ userId: a.id, email: a.email, isPlatformAdmin: a.isPlatformAdmin, memberships, current: cur?.church ?? null, profile: { id: a.id, email: a.email, role: cur?.role ?? "volunteer" } });
+      return out({ userId: a.id, email: a.email, isPlatformAdmin: a.isPlatformAdmin, memberships, current: cur?.church ?? null, profile: { id: a.id, email: a.email, role: cur?.role ?? "volunteer" },
+        hasPassword: !!a.password, resettingPassword: resetting });
     },
     onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
 
-    async sendSignInLink(email) {
-      const e = email.trim().toLowerCase();
-      let a = s.accounts.find((x) => x.email === e);
-      if (!a) { a = { id: uid(), email: e, isPlatformAdmin: e.startsWith("owner") }; s.accounts.push(a); }
-      s.sessionUserId = a.id;
-      syncMe();
-      notify();
+    async sendSignInLink(email) { signInAs(email); },
+    async signInWithPassword(email, password) {
+      const a = s.accounts.find((x) => x.email === email.trim().toLowerCase());
+      if (!a?.password || a.password !== password) throw new Error("That email and password don't match. If you haven't set a password yet, use the email link instead.");
+      s.sessionUserId = a.id; syncMe(); notify();
     },
-    async signOut() { s.sessionUserId = null; churchId = null; save(); notify(); },
+    // Demo mode has no email, so "forgot password" signs you straight in and asks for a new one.
+    async sendPasswordReset(email) {
+      signInAs(email);
+      resetting = true; notify();
+    },
+    async setPassword(password) {
+      const a = me(); if (!a) throw new Error("Please sign in again.");
+      a.password = password; resetting = false; save(); notify();
+    },
+    skipPasswordReset() { resetting = false; notify(); },
+    async signOut() { s.sessionUserId = null; churchId = null; resetting = false; save(); notify(); },
 
     async joinChurch(slug) {
       const a = me(); if (!a) throw new Error("Please sign in first");

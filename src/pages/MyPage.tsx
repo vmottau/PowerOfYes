@@ -8,6 +8,7 @@ import { errText, useLoad, useToast } from "../lib/hooks";
 import { HoursSheet } from "../components/HoursSheet";
 import { fmtHours, schoolYearStart, serviceLines, totalHours } from "../lib/hours";
 import { jobsOf } from "../lib/shifts";
+import { PasswordCard } from "../components/Password";
 
 /** "Church picnic: Raffle tickets, 12–3 pm" for a shift, the plain name otherwise. */
 const openTitle = (ev: OpenEvent) => ev.parent_id ? `${ev.parent_name ?? ""}: ${ev.name}${ev.time ? `, ${ev.time}` : ""}` : ev.name;
@@ -270,6 +271,8 @@ export function MyPage() {
           </div>
         </section>
       )}
+
+      <PasswordCard />
 
       <Modal open={!!cantFor} onClose={() => setCantFor(null)} labelledBy="cant-dlg-title">
         {cantFor && <CantMakeItForm item={cantFor} onCancel={() => setCantFor(null)}

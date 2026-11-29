@@ -50,7 +50,9 @@ export const FIRST_STEPS: Record<HelpRole, { title: string; steps: ReactNode[] }
 
 export const FAQS: Record<HelpRole, Faq[]> = {
   volunteer: [
-    { q: "How do I sign in?", a: <>Type your email on the sign-in page. We email you a link; open it on the same device. There's no password. The link works once and expires after an hour.</> },
+    { q: "How do I sign in?", a: <>The first time, type your email on the sign-in page and click <b>Email me a sign-in link</b>. Open the email on the same device and click the link. It works once and expires after an hour. After that you stay signed in on that device until you sign out. If you'd rather not check your email each time, set a password (see the next question).</> },
+    { q: "Can I use a password instead of an email link?", a: <>Yes. On your page, under <b>How you sign in</b>, click <b>Set a password</b>. Next time, click <b>Use my password</b> on the sign-in page and type your email and password. The email link still works too.</> },
+    { q: "I forgot my password.", a: <>On the sign-in page, click <b>Use my password</b>, then <b>Forgot password?</b>. Type your email and we'll send you a link. Open it on the same device and choose a new password. Or just click <b>Email me a link</b> and sign in that way.</> },
     { q: "I didn't get the sign-in email.", a: <>Check your spam or junk folder, make sure the email is spelled right, and try again after a minute.</> },
     { q: "How do I change my phone, email or interests?", a: <>On your page, click <b>Edit my card</b>, make your changes and click <b>Save my card</b>.</> },
     { q: "Where do I see when I'm serving?", a: <>Under <b>Where you're scheduled</b> on your page. Each event shows its date, time, place and notes from the coordinator. Past events are listed below it.</> },
@@ -86,8 +88,11 @@ export const FAQS: Record<HelpRole, Faq[]> = {
     { q: "How do I change the checkboxes on the volunteer card?", a: <>Under <b>Manage → Ministries &amp; areas</b>. <b>Hide</b> stops offering a box on new cards but keeps it on people who already ticked it. <b>Delete</b> removes it everywhere.</> },
     { q: "Should we keep a backup?", a: <>Yes. About once a month, click <b>Download backup (.zip)</b> under <b>Manage → Backup</b> and keep it with the parish records, somewhere only staff can open.</> },
     { q: "Will someone be listed twice if they filled in a paper card and then signed up online?", a: <>Not if they used the same email as on the paper card. The app joins the two on its own.</> },
+    { q: "Do I need an email link every time I sign in?", a: <>No. You stay signed in on each device until you sign out. To skip the email, open <b>My card</b>, click <b>Set a password</b> under <b>How you sign in</b>, then sign in with <b>Use my password</b>. Forgot it? Click <b>Forgot password?</b> on the sign-in page.</> },
+    { q: "Can volunteers use a password?", a: <>Yes. New volunteers always start with an email link, which proves the address is theirs. Then they can click <b>Set a password</b> on their page and use it from then on.</> },
   ],
   admin: [
+    { q: "Do I need an email link every time I sign in?", a: <>No. Open <b>My card</b> and click <b>Set a password</b> under <b>How you sign in</b>. Then sign in with <b>Use my password</b>. The email link still works too.</> },
     { q: "How do I add a coordinator?", a: <>Under <b>Manage → People &amp; roles</b>, use <b>Invite someone</b>: type their email, choose the role and send it. Their role starts the first time they sign in with that exact email.</> },
     { q: "How do I change someone's role or remove them?", a: <>In the list under <b>Manage → People &amp; roles</b>, change the role with the dropdown, or click the <b>x</b> to remove them from the church.</> },
     { q: "Where's the link for volunteers to sign up?", a: <>Under <b>Manage → People &amp; roles → Volunteer sign-up link</b>. Click <b>Copy</b> and share it in the bulletin, by email or on the website. Anyone who signs up through it joins your church.</> },
@@ -96,6 +101,7 @@ export const FAQS: Record<HelpRole, Faq[]> = {
     { q: "How do I change our church's name, colors or logo?", a: <>Under <b>Manage → Appearance</b>. Changes preview right away; click <b>Save appearance</b> to apply them for everyone.</> },
   ],
   owner: [
+    { q: "Do I need an email link every time I sign in?", a: <>No. On this Help page, click <b>Set a password</b> under <b>How you sign in</b>. Then sign in with <b>Use my password</b>.</> },
     { q: "How do I add a church?", a: <>On <b>All churches</b>, fill in its name, a short link name like st-marys, and its admin's email. That person becomes the church's admin the first time they sign in.</> },
     { q: "How do I change a church's name or link?", a: <>Click <b>Settings</b> next to it on <b>All churches</b>, change the <b>Church name</b> or <b>Link name</b>, and click <b>Save</b>. If you change the link name, the old sign-up link stops working, so send the church its new one.</> },
     { q: "A church's admin changed. How do I switch them?", a: <>Click <b>Settings</b> next to the church. Under <b>Admins</b>, type the new person's email and click <b>Add admin</b>, then click <b>Remove as admin</b> next to the old one. If the new person hasn't signed in yet, they're listed as "Hasn't signed in yet" and become admin the first time they sign in with that email. The old admin stays in the church as a volunteer.</> },

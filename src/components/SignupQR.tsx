@@ -9,7 +9,7 @@ import { drawQr, qrMatrix, qrPath } from "../lib/qr";
 import { Modal } from "./Modal";
 
 const SCAN_LINE = "Scan with your phone's camera to sign up or sign in.";
-const EMAIL_LINE = "We'll email you a link to finish. There's no password.";
+const EMAIL_LINE = "We'll email you a link to finish. You can set a password later.";
 
 /**
  * A QR code for the church's volunteer sign-up link. It holds only the public link (the same one under
@@ -108,7 +108,7 @@ function QRPanel({ slug, active, big, setBig, onClose }: { slug: string; active:
     }
   }
   const mailto = `mailto:?subject=${encodeURIComponent(`Volunteer at ${org}`)}&body=${encodeURIComponent(
-    `Hello,\n\nYou can sign up to volunteer at ${org}, or sign in if you already have, here:\n${link}\n\nType your email and we'll send you a link to finish. There's no password to remember.\n\nThank you!`)}`;
+    `Hello,\n\nYou can sign up to volunteer at ${org}, or sign in if you already have, here:\n${link}\n\nType your email and we'll send you a link to finish. If you've already set a password, you can use that instead.\n\nThank you!`)}`;
 
   if (big) {
     return (

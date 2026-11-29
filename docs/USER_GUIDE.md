@@ -8,7 +8,7 @@ The safest way to learn the app is demo mode: it uses made-up people and events,
 
 1. Open this link on a computer, tablet or phone: <https://vmottau.github.io/PowerOfYes/?demo>
 2. On the sign-in page, under **Demo mode**, click one of the role buttons: **Volunteer**, **Coordinator**, **Church admin** or **Platform owner**. It fills in a sample email for you.
-3. Click **Sign in (demo)**. There is no password and no email to check.
+3. Click **Sign in (demo)**. There's no email to check in demo mode. (You can also try **Set a password** on your page, then sign out and sign back in with **Use my password**.)
 4. To try a different role, click the sign-out icon (an arrow next to the email at the bottom of the menu, or at the top right on a phone), then pick another role.
 5. A bar across the top reminds you that you're in demo mode. Click **Reset demo** in that bar any time to put all the sample data back the way it started.
 
@@ -27,7 +27,7 @@ Everyone uses the same website, and the menu shows only what your role needs. Ea
 | Church admin | The person in charge of the app for the church | Invite coordinators, change people's roles, set the church's name, colors and logo | Same as coordinator, with more under Manage |
 | Platform owner | The person who runs the website for every church on it | Add a church to the site, change any church's name, link and admins, pause a church | All churches, Help |
 
-Signing in never needs a password. You type your email and the app emails you a one-time link (in demo mode you skip the email). Staff have their own volunteer card too, under **My card**.
+Everyone signs in the same way, whatever their role. The first time, you type your email and the app emails you a one-time link (in demo mode you skip the email). After that you can keep using email links or set a password; see [Signing in with a password](#signing-in-with-a-password). Staff have their own volunteer card too, under **My card**.
 
 ## Help inside the app
 
@@ -49,6 +49,18 @@ Volunteers have one page, **My volunteer page**, with their card at the top and 
 If you filled out a paper card before, sign in with the same email that's on it. The app connects you to your existing card automatically.
 
 If you sign in without using the church's link, the app asks you to **Open your church's link**. People can only join a church through its link or an invite.
+
+### Signing in with a password
+
+You don't have to check your email every time. On any phone or computer, you stay signed in until you click the sign-out icon. If you sign out, use a new device or clear your browser, you can sign back in with a password instead of an email link. This works the same for volunteers, coordinators, church admins and the platform owner.
+
+1. Sign in once with an email link.
+2. On your page (**My volunteer page**, or **My card** for staff), find **How you sign in** at the bottom and click **Set a password**. It's also on the **Help** page, which is where the platform owner finds it. Use at least 8 characters, type it twice and click **Save password**.
+3. Next time, on the sign-in page click **Use my password**, type your email and password, and click **Sign in**. The page remembers that choice on that device.
+
+To change it, click **Change password** in the same place. The email link always keeps working, so a forgotten password never locks anyone out.
+
+**Forgot your password?** Click **Use my password**, then **Forgot password?**. Type your email and click **Email me a reset link**. Open the email on the same device; the app signs you in and asks you to **Choose a new password**.
 
 ### Changing your card
 

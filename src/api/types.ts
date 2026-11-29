@@ -232,6 +232,8 @@ export interface Api {
   /** Not now: closes the "choose a new password" box after a reset link without changing anything. */
   skipPasswordReset(): void;
   signOut(): Promise<void>;
+  /** Drops this app's saved sign-in in this browser right away, without asking the server. */
+  forgetLocalSignIn(): void;
   /** Joins a church as a volunteer (or with the role someone invited them with). */
   joinChurch(slug: string): Promise<string>;
   /** Picks which of the person's churches the app shows; all church data below is for this church. */

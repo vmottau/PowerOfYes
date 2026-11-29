@@ -87,7 +87,7 @@ export function App() {
 
   const switchChurch = useCallback(async (id: string) => { api.setCurrentChurch(id); await refresh(); }, [api, refresh]);
 
-  if (session === undefined || (session && linkSlug)) return <div className="boot"><Logo size={48} /></div>;
+  if (session === undefined || (session && linkSlug)) return <Boot onSignOut={() => forgetSignIn(api)} />;
   if (!session) return <SignIn error={loadError} church={linkChurch ?? null} badLink={!!linkSlug && linkChurch === null} />;
 
   const state: AppState = { session, church: session.current, ministries, reloadMinistries, refreshSession: refresh, switchChurch };
@@ -99,6 +99,39 @@ export function App() {
       </HashRouter>
     </AppContext.Provider>
   );
+}
+
+/**
+ * Shown while the app checks who is signed in. It says so in words, and if that takes more than a few
+ * seconds it offers a way out, so nobody is left looking at a lone logo.
+ */
+function Boot({ onSignOut }: { onSignOut: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t); }, []);
+  return (
+    <div className="boot" role="status" aria-live="polite">
+      <div className="boot-inner">
+        <Logo size={48} />
+        <p className="muted">Loading…</p>
+        {slow && (
+          <>
+            <p>This is taking longer than usual. Check your internet connection, then try again.</p>
+            <div className="row">
+              <button className="btn primary" onClick={() => window.location.reload()}>Reload</button>
+              <button className="btn" onClick={onSignOut}>Sign out</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Drops this browser's saved sign-in without waiting on the server, then starts over. */
+function forgetSignIn(api: { forgetLocalSignIn(): void }) {
+  api.forgetLocalSignIn();
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  window.location.reload();
 }
 
 /** Signs out and forgets the page they were on, so the next person to sign in starts on their own home page. */

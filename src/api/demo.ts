@@ -276,6 +276,7 @@ export function createDemoApi(): Api {
     },
     skipPasswordReset() { resetting = false; notify(); },
     async signOut() { s.sessionUserId = null; churchId = null; resetting = false; save(); notify(); },
+    forgetLocalSignIn() { s.sessionUserId = null; churchId = null; resetting = false; save(); },
 
     async joinChurch(slug) {
       const a = me(); if (!a) throw new Error("Please sign in first");

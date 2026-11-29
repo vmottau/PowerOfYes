@@ -65,6 +65,7 @@ export const FAQS: Record<HelpRole, Faq[]> = {
     { q: "It says to open my church's link.", a: <>You need to join through your church's sign-up link (from the bulletin, an email or the church website). Open that link, then sign in.</> },
     { q: "I need volunteer hours for Confirmation or school.", a: <>Look under <b>Your service hours</b> on your page. It adds up the hours from every event a coordinator marked you as attending. Click <b>Print my hours</b> and ask a coordinator to sign the page.</> },
     { q: "The app is stuck loading.", a: <>After about 8 seconds it says <b>This is taking longer than usual</b>. Check your internet connection, then click <b>Reload</b>. If that doesn't help, click <b>Sign out</b> and sign in again.</> },
+    { q: "How do I get around the app?", a: <>Use the menu: <b>My volunteer page</b> has your card and schedule, and <b>Help</b> is this page. On a computer the menu is on the left. On a phone, tap the menu button at the top right. If you closed the welcome box, click <b>Show welcome tips</b> at the top of your page to see it again.</> },
     { q: "Who do I ask for help?", a: <>Ask a coordinator at your church. They can pass your question on if they need to.</> },
     { q: "Who can see my information?", a: <>Only your church's coordinators and admins. Other volunteers can't see your card.</> },
   ],

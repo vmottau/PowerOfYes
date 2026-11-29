@@ -138,7 +138,7 @@ fieldset.events .checks input { accent-color: var(--accent); }
 .logo { border-radius: 10px; object-fit: contain; flex: none; background: white; }
 .logo.mono { display: inline-grid; place-items: center; background: var(--brand-2-text); color: white; font-family: var(--display); font-weight: 800; letter-spacing: .02em; }
 
-/* simple layout for volunteers: no sidebar */
+/* simple layout (choosing a church): no sidebar */
 .shell-simple .sidebar { display: none; }
 .shell-simple .content { margin: 0 auto; max-width: 820px; }
 .shell-simple .mobilebar { display: flex; }
@@ -147,8 +147,9 @@ fieldset.events .checks input { accent-color: var(--accent); }
   .mobilebar { display: flex; position: sticky; top: 0; z-index: 25; background: var(--side-bg); color: var(--side-fg); padding: 10px 8px 10px 16px; align-items: center; justify-content: space-between; }
   .mobilebar .brandrow { display: flex; gap: 10px; align-items: center; min-width: 0; }
   .mobilebar .apptitle { font-family: var(--display); font-weight: 800; font-size: 20px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sidebar { transform: translateX(-100%); transition: transform .2s ease; top: 0 !important; box-shadow: 0 0 40px rgb(0 0 0 / .3); }
-  .sidebar.open { transform: none; }
+  /* Closed, the menu is hidden too (not just moved off-screen), so keyboards and screen readers skip it. */
+  .sidebar { transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility .2s; top: 0 !important; box-shadow: 0 0 40px rgb(0 0 0 / .3); }
+  .sidebar.open { transform: none; visibility: visible; }
   .scrim { display: block; position: fixed; inset: 0; background: rgb(10 5 20 / .45); z-index: 29; }
   .content { margin-left: 0; padding-top: 20px; }
 }
@@ -529,6 +530,7 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .welcome { background: var(--primary-soft); border: 1px solid color-mix(in oklab, var(--primary) 25%, transparent); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; display: grid; gap: 10px; }
 .welcome h2 { font-family: var(--display); font-size: 24px; text-transform: uppercase; color: var(--primary-text); margin: 0; }
 .welcome-act { display: flex; gap: 10px; flex-wrap: wrap; }
+.welcome-again { display: flex; justify-content: flex-end; margin: -6px 0 6px; font-size: 14px; }
 .helpsteps { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 .helppage .panel { margin-bottom: 16px; }
 .helppage .panel p { margin: 0; }
@@ -538,7 +540,7 @@ dialog:has(.importer) { width: min(820px, calc(100vw - 24px)); }
 .faq[open] summary { color: var(--primary-text); }
 .faqa { padding: 0 0 14px; }
 .helpfoot { margin-top: 20px; }
-@media print { .tip, .welcome { display: none !important; } }
+@media print { .tip, .welcome, .welcome-again { display: none !important; } }
 
 /* ---------- church settings (platform owner) ---------- */
 .adminsbox { display: grid; gap: 10px; }

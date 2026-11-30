@@ -1,6 +1,6 @@
 # Enhancement ideas
 
-A prioritized list of ideas for the Power of Yes volunteer app, based on what the app does today (November 2026). Nothing here is built yet. Pick from the top when you're ready for the next round of work.
+A prioritized list of ideas for the Power of Yes volunteer app, based on what the app does today (end of November 2026). Ideas marked **(done)** or **Built** are already in the app; the rest are still ideas. Pick from the top of what's left when you're ready for the next round of work.
 
 **Effort** is a rough guess for one round of building and testing:
 **S** = an afternoon, **M** = a day or two, **L** = several days or needs an outside service.
@@ -8,7 +8,7 @@ A prioritized list of ideas for the Power of Yes volunteer app, based on what th
 **Value** is how much it helps the people using the app: volunteers, coordinators, and church admins.
 
 ## What the app already does
-So the list doesn't repeat what's there: volunteers fill in their card online and see where they're scheduled; coordinators search the directory, type in paper cards, create events, assign people, mark attendance, and keep follow-ups; admins invite coordinators and set the church's look; the platform owner adds churches and edits each one's name, link and admins. Each church has its own link and its data is kept separate.
+So the list doesn't repeat what's there: volunteers fill in their card online, see where they're scheduled, sign themselves up for open spots and shifts, join waitlists, press "Can't make it", get reminder emails and print their service hours, and can sign in with an email link or a password. Coordinators search the directory, type in or import paper cards, run one-time, weekly and big events with jobs and shifts, assign people, mark attendance, track service hours, keep follow-ups, print sign-in sheets, download spreadsheets and backups, and share a sign-up QR code. Admins invite coordinators, choose when reminders go out and set the church's look; the platform owner adds churches and edits each one's name, link and admins. Each church has its own link and its data is kept separate.
 
 ## Tier 1: Do next
 These close the biggest gaps between "list of names" and "people actually show up".
@@ -18,7 +18,7 @@ These close the biggest gaps between "list of names" and "people actually show u
 | 1 | **Volunteers sign up for open slots themselves** (done) | **Built.** Today a coordinator has to pick and assign every person. Let coordinators mark an event "open for sign-up" and let volunteers who chose that ministry claim a spot until it's full (the event already has a "needed" number). Biggest time-saver for coordinators. **Waitlist built too:** when it's full, volunteers join a waitlist and the next in line moves up and is emailed when a spot opens. | High | M |
 | 2 | **Email reminders before an event** (done) | No-shows are the most common volunteer problem. Send each assigned volunteer a reminder 2 days before (time, place, notes), using the email sender already needed for sign-in (Brevo/Resend). Runs as a Supabase scheduled function. | High | M |
 | 3 | **"Can't make it" button for volunteers** (done) | Volunteers can see where they're scheduled but can't back out, so coordinators find out on the day. A button on *My page* that frees the spot and alerts the coordinator. Pairs with #1 and #2. | High | S |
-| 4 | **Message everyone in a ministry or on an event** | Coordinators need to reach "all lectors" or "everyone on Saturday's fish fry". Start simple: a button that copies all the emails (or opens a pre-filled email) for the filtered list. No outside service needed. | High | S |
+| 4 | **Message everyone in a ministry or on an event** (partly done) | **Partly built:** **Copy emails** on Volunteers and **Copy roster emails** on an event copy the addresses for a group email. Still to do: send the message from inside the app. Coordinators need to reach "all lectors" or "everyone on Saturday's fish fry". Start simple: a button that copies all the emails (or opens a pre-filled email) for the filtered list. No outside service needed. | High | S |
 | 5 | **Export to spreadsheet (CSV)** | **Built.** Parish offices live in Excel. Download the directory (filtered by ministry) and event rosters. Also a safety net: the parish always has its own copy of the data. | Medium | S |
 | 6 | **Printable rosters and sign-in sheets** | **Built.** Many events still run on paper on the day. A print-friendly roster with names, phones and a check-off column. | Medium | S |
 
@@ -62,7 +62,8 @@ Good ideas once the basics are humming.
 - **Remove a volunteer's account on request.** A self-service "delete my card" button.
 
 ## Suggested order
-1. Volunteers sign up themselves (#1) and "can't make it" (#3), together.
-2. Email reminders (#2).
-3. The quick wins: message a group (#4), CSV export (#5), print rosters (#6), add to calendar (#8).
-4. Repeating events (#7, built) and bulk import (#12, built), before rolling out to more ministries.
+Tiers 1 and 2's big items are built (sign-up, waitlist, reminders, "Can't make it", spreadsheets, printing, jobs and shifts, weekly events, service hours, import, QR code). From what's left:
+1. Add to calendar (#8): small, and volunteers will notice it.
+2. Reports: who served, how often (#10), using the attendance already marked.
+3. Duplicate warning when typing a paper card (#13).
+4. Text-message reminders (#14), once the parish is ready for a small monthly cost.

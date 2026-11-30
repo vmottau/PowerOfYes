@@ -311,6 +311,9 @@ ok(await p.isVisible(".linkbox code:has-text('#/c/st-example')"), "admin sees th
 await p.fill("#inv-email", "helper@example.org"); await p.selectOption("#inv-role", "coordinator");
 await p.click("text=Send invite");
 await p.waitForSelector(".inviterow:has-text('helper@example.org')");
+await p.fill("#inv-email", "ann@example.org"); await p.selectOption("#inv-role", "volunteer");
+await p.click("text=Send invite");
+await p.waitForSelector("text=ann@example.org is now a volunteer");
 await p.selectOption("select[aria-label='Role for newbie@example.org']", "coordinator");
 await p.waitForSelector("text=Role updated");
 ok(true, "admin can invite by email and change roles");
@@ -319,6 +322,7 @@ await p.click("button[role=tab]:has-text('Emails')");
 await p.waitForSelector("text=Demo mode doesn't send any email");
 await p.waitForSelector("#email-log tr:has-text('helper@example.org'):has-text(\"You're invited to\")");
 ok(true, "the invited person gets an email with the church's link");
+ok(await p.isVisible("#email-log tr:has-text('ann@example.org'):has-text(\"You're now a volunteer in\")"), "someone who already has an account gets a 'you're now' email");
 await p.selectOption("#em-days", "7");
 await p.waitForSelector("text=Reminders go out 1 week before");
 await p.click("button[role=tab]:has-text('People')"); await p.click("button[role=tab]:has-text('Emails')");

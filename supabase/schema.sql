@@ -1369,7 +1369,8 @@ declare
   inviter text; reply text; role_name text; role_what text; subj text; msg text;
 begin
   select * into ch from public.churches where id = c;
-  if ch.id is null or not ch.active or not public.email_ok(e) then return; end if;
+  -- (sent for a paused church too: an invitation still works there, and the person was told it's coming)
+  if ch.id is null or not public.email_ok(e) then return; end if;
   -- who's inviting: their name on their volunteer card here, if they have one
   select nullif(trim(v.name), '') into inviter from public.volunteers v
    where v.church_id = c and v.user_id = auth.uid() order by v.created_at limit 1;

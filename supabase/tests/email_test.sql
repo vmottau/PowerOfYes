@@ -263,6 +263,16 @@ update email_outbox set status = 'cancelled' where status = 'waiting' and kind <
 select send_queued_emails(10);
 select pg_temp.expect((select count(*) from net.sent where body->>'subject' like 'You''re%') = 2, 'the sender sends the waiting invitations');
 select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and status = 'sending') = 2, 'and marks them sending');
+-- a paused church's invitations still go out (the invitation works there)
+select pg_temp.as_user('');
+update churches set active = false where slug = 'st-mail';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select invite_to_church((select id from churches where slug = 'st-mail'), 'paused@example.org', 'admin');
+reset role;
+select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and to_email = 'paused@example.org') = 1, 'a paused church''s invitation is emailed too');
+select pg_temp.as_user('');
+update churches set active = true where slug = 'st-mail';
 -- nobody can queue one directly
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2');

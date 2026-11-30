@@ -210,7 +210,7 @@ A follow-up is a note like "Call Ann about the pierogi batch, due Friday". Add o
 
 - **Ministries & areas**: the checkboxes on the volunteer card, in two groups, Parish ministries and Events & activities. Add one, edit its name or short note, move it up or down, or **Hide** it. Hiding stops offering it on new cards but keeps it on people who already checked it. **Delete** removes it everywhere.
 - **People & roles**: who has joined the church and their role, plus the church's **Volunteer sign-up link**. Click **Copy** to share it in the bulletin or by email, or **Sign-up QR code** to print or show it as a QR code. Only a church admin can change roles.
-- **Emails**: every reminder and Can't make it email the app sent, and whether it went out. Volunteers get a reminder before each event they're on, and the coordinator who made an event gets an email right away when someone clicks Can't make it. In demo mode this shows what would be sent, without sending anything.
+- **Emails**: every email the app sent (reminders, Can't make it alerts, waitlist notes and invitations), and whether it went out. Volunteers get a reminder before each event they're on, the coordinator who made an event gets an email right away when someone clicks Can't make it, and anyone you invite gets an email with the church's link. In demo mode this shows what would be sent, without sending anything.
 - **Backup**: **Download backup (.zip)** saves every volunteer, event, roster and follow-up as spreadsheets. Do this about once a month and keep it with parish records, somewhere only staff can open, because it holds phone numbers and emails.
 
 ## For church admins
@@ -221,7 +221,12 @@ A church admin can do everything a coordinator can, plus decide who else runs th
 
 1. Open **Manage → People & roles**.
 2. Under **Invite someone**, type their email, choose **Coordinator** or **Church admin**, and click **Send invite**.
-3. Their role starts the first time they sign in with that exact email. Until then they're listed as "Waiting to sign in", and you can **Cancel** the invite.
+3. The app emails them right away (usually within a minute) with your church's link and simple steps to sign in. You don't need to send them anything yourself. Replies to that email come to you.
+4. Their role starts the first time they sign in with that exact email. Until then they're listed as "Waiting to sign in", and you can **Cancel** the invite (if the email hasn't gone out yet, it isn't sent).
+
+You can invite volunteers the same way: choose **Volunteer** as the role. To check that an invitation went out, look under **Manage → Emails**. If someone says they didn't get it, ask them to check their spam or junk folder, or click **Send invite** again to send a fresh one.
+
+If the person already has an account (say they signed up as a volunteer), their new role starts right away and the email tells them so. They may need to reload the page to see their new menu.
 
 In the list of everyone who has joined, change a person's role with the dropdown, or click the **x** to remove them from the church. You can't remove yourself.
 
@@ -247,7 +252,7 @@ Open **Manage → Appearance** to set the church name, the app title, the welcom
 
 ## For the platform owner
 
-Most church staff will never see this role. The platform owner lands on **All churches**, which lists every church on the site. To add one, fill in the church's name, a short **Link name** like `st-marys`, and **Their admin's email**, then click **Add church**. That person becomes the church's admin the first time they sign in. **Copy link** copies a church's sign-up link, **Open** goes into a church, and **Pause** hides a church from sign-up without deleting anything.
+Most church staff will never see this role. The platform owner lands on **All churches**, which lists every church on the site. To add one, fill in the church's name, a short **Link name** like `st-marys`, and **Their admin's email**, then click **Add church**. The app emails that person the church's link, and they become the church's admin the first time they sign in. **Copy link** copies a church's sign-up link, **Open** goes into a church, and **Pause** hides a church from sign-up without deleting anything.
 
 ### Changing a church's settings
 
@@ -255,7 +260,7 @@ Click **Settings** next to a church to change it without going into it:
 
 - **Church name** and **Link name**. If you change the link name, the old sign-up link stops working, so send the church its new link.
 - **Reminder emails**: how far ahead volunteers get a reminder, or **Off**. The church's admins can change this too, under Manage → Emails.
-- **Admins**: everyone who runs the church, plus anyone invited as admin who hasn't signed in yet. Type an email and click **Add admin** to add one. **Remove as admin** takes the role away (that person stays in the church as a volunteer), and **Cancel invitation** withdraws one, for example one sent to a mistyped email.
+- **Admins**: everyone who runs the church, plus anyone invited as admin who hasn't signed in yet. Type an email and click **Add admin** to add one (the app emails them the church's link). **Remove as admin** takes the role away (that person stays in the church as a volunteer), and **Cancel invitation** withdraws one, for example one sent to a mistyped email.
 
 Click **Save** to keep the name, link and reminder changes. Admin changes save as soon as you click them.
 
@@ -268,6 +273,8 @@ Colors, logo and app title are still set inside the church: click **Open**, then
 **Did I break anything in demo mode?** No. Demo mode only changes sample data in your own browser. Click **Reset demo** to start over.
 
 **A volunteer says they never got the sign-in email.** Ask them to check their spam or junk folder, make sure they typed their email correctly, and try again after a minute. The link expires after an hour and works only once.
+
+**Someone I invited didn't get the email.** Look under **Manage → Emails**. "Waiting to send" for a long time means email sending isn't switched on yet (see the setup steps). If it says "Sent", ask them to check their spam or junk folder. You can click **Send invite** again to send a fresh one, or copy the sign-up link and email it yourself.
 
 **Someone filled out a paper card and then signed up online. Will they be listed twice?** Not if they used the same email address as on the paper card. The app joins the two automatically.
 

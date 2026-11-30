@@ -214,6 +214,76 @@ select pg_temp.expect((select body from email_outbox where kind = 'reminder' and
 select pg_temp.expect((select reply_to from email_outbox where kind = 'reminder' and subject like '%Raffle%') = 'coord-e@example.org', 'replies go to the coordinator');
 delete from events where name = 'Church picnic';
 
+-- invitations: Manage -> People & roles -> Send invite emails the church's link
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.expect(invite_to_church((select id from churches where slug = 'st-mail'), ' New.Coord@Example.org ', 'coordinator') = 'invited', 'the admin invites a new coordinator');
+reset role;
+select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org' and status = 'waiting') = 1, 'an invitation email is queued');
+select pg_temp.expect((select subject from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org') = 'You''re invited to St. Mail''s Parish''s volunteer app', 'the subject names the church');
+select pg_temp.expect((select body from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org')
+  like E'%as a volunteer coordinator.%Open this link: https://example.org/app/#/c/st-mail\n2. Type this email address: new.coord@example.org\n%Email me a sign-in link%St. Mail''s Parish',
+  'the body has the role, the church link and the email to sign in with');
+select pg_temp.expect((select reply_to from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org') = 'admin-e@example.org', 'replies go to the admin who invited them');
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select invite_to_church((select id from churches where slug = 'st-mail'), 'new.coord@example.org', 'admin');
+reset role;
+select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org') = 1, 'pressing Send invite again before it goes out doesn''t send two');
+select pg_temp.expect((select body from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org') like '%as a church admin.%', 'the waiting email has the new role');
+update email_outbox set status = 'sent' where kind = 'invite' and to_email = 'new.coord@example.org';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select invite_to_church((select id from churches where slug = 'st-mail'), 'new.coord@example.org', 'admin');
+reset role;
+select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org') = 2, 'pressing it again later sends a fresh email');
+delete from invites where email = 'new.coord@example.org';
+select refresh_queued_emails();
+select pg_temp.expect((select status from email_outbox where kind = 'invite' and to_email = 'new.coord@example.org' order by created_at desc limit 1) = 'cancelled', 'cancelling the invitation stops its unsent email');
+-- someone who already has an account gets their new role right away, and an email saying so
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select pg_temp.expect(invite_to_church((select id from churches where slug = 'st-mail'), 'former-e@example.org', 'coordinator') = 'added', 'a member is made coordinator right away');
+reset role;
+select pg_temp.expect((select subject from email_outbox where kind = 'invite' and to_email = 'former-e@example.org') = 'You''re now a volunteer coordinator in St. Mail''s Parish''s volunteer app', 'they get a "you''re now a coordinator" email');
+select refresh_queued_emails();
+select pg_temp.expect((select status from email_outbox where kind = 'invite' and to_email = 'former-e@example.org') = 'waiting', 'it isn''t cancelled, since they''re a member');
+update memberships set role = 'volunteer' where user_id = '00000000-0000-0000-0000-0000000000e3';
+-- a volunteer invite works the same way, and names the admin when they have a card here
+insert into volunteers (church_id, name, email, user_id) select id, 'Alice Admin', 'admin-e@example.org', '00000000-0000-0000-0000-0000000000e1' from churches where slug = 'st-mail';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select invite_to_church((select id from churches where slug = 'st-mail'), 'helper@example.org', 'volunteer');
+reset role;
+select pg_temp.expect((select body from email_outbox where kind = 'invite' and to_email = 'helper@example.org') like E'Hi,\n\nAlice Admin invited you to join St. Mail''s Parish''s volunteer app as a volunteer.%You can fill in your volunteer card%', 'a volunteer invite names who invited them and says what volunteers can do');
+delete from volunteers where name = 'Alice Admin';
+-- the sender sends invitations like any other email
+delete from net.sent;
+update email_outbox set status = 'cancelled' where status = 'waiting' and kind <> 'invite';
+select send_queued_emails(10);
+select pg_temp.expect((select count(*) from net.sent where body->>'subject' like 'You''re%') = 2, 'the sender sends the waiting invitations');
+select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and status = 'sending') = 2, 'and marks them sending');
+-- a paused church's invitations still go out (the invitation works there)
+select pg_temp.as_user('');
+update churches set active = false where slug = 'st-mail';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e1');
+select invite_to_church((select id from churches where slug = 'st-mail'), 'paused@example.org', 'admin');
+reset role;
+select pg_temp.expect((select count(*) from email_outbox where kind = 'invite' and to_email = 'paused@example.org') = 1, 'a paused church''s invitation is emailed too');
+select pg_temp.as_user('');
+update churches set active = true where slug = 'st-mail';
+-- nobody can queue one directly
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2');
+do $$ begin
+  begin perform queue_invite_email((select id from churches where slug = 'st-mail'), 'x@example.org', 'admin', false); raise exception 'FAIL: queued an invite email';
+  exception when insufficient_privilege then null; end;
+  begin perform invite_to_church((select id from churches where slug = 'st-mail'), 'x@example.org', 'volunteer'); raise exception 'FAIL: a coordinator invited someone';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+
 -- who can see the outbox
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2');

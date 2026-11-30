@@ -15,7 +15,7 @@ A web app for the parish volunteer program. It replaces the paper "Power of Yes"
 - **Volunteers get a reminder email** a couple of days before each event they're on, and **coordinators get an email** when someone presses **Can't make it**. Admins choose how many days ahead under **Manage → Emails**, where staff can also see every email that went out.
 - **Coordinators** also keep a follow-up to-do list ("Call Ann about the pierogi batch, due Friday") and maintain the list of ministries and events volunteers can pick from.
 - **Getting around:** everyone has a menu, on the left on a computer and behind the button at the top right on a phone. Volunteers' menu has **My volunteer page** and **Help**.
-- **Church admins** do everything coordinators do, invite coordinators by email, and set the church's look.
+- **Church admins** do everything coordinators do, invite coordinators by email (the app emails them the church's link), and set the church's look.
 - **The platform owner** adds churches to the site and names each church's first admin.
 
 New to the app? Read the [user guide](docs/USER_GUIDE.md): it walks through every page by role and starts with how to try demo mode safely. Inside the app, **Help** in the menu has short answers for each role.
@@ -55,7 +55,7 @@ Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts
 ## One-time setup
 
 ### 1. Create the Supabase project
-(If you already ran an older `schema.sql`, run the new one again. It's safe to re-run and adds what's missing, such as the "Can't make it" button's columns, open sign-up for events, the waitlist, jobs and shifts, weekly repeating events and service hours.)
+(If you already ran an older `schema.sql`, run the new one again. It's safe to re-run and adds what's missing, such as the "Can't make it" button's columns, open sign-up for events, the waitlist, jobs and shifts, weekly repeating events, service hours and invitation emails.)
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick any name and region, and save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste everything from [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
@@ -74,7 +74,7 @@ Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts
 ### 3. Become the platform owner and add your church
 1. Open the site and sign in with your email **first**. The first account created becomes the platform owner.
 2. Open **All churches**, fill in the church's name, its link name (like `st-marys`) and the email of its admin, and click **Add church**. That can be your own email.
-3. The church's admin signs in with that email and runs the church. Under **Manage → People & roles** they can invite coordinators by email and copy the church's sign-up link to share with the parish.
+3. The church's admin signs in with that email and runs the church. Under **Manage → People & roles** they can invite coordinators by email (the app emails each one the church's link) and copy the church's sign-up link to share with the parish.
 
 To add another church later, repeat step 2.
 
@@ -86,7 +86,7 @@ Supabase's built-in email sender only allows a few sign-in emails per hour. That
 
 If you set up Brevo for reminders (step 5), you can use the same account here. In Brevo, open **SMTP & API → SMTP**, and copy the **SMTP server** (`smtp-relay.brevo.com`), **Port** (`587`), **Login**, and an **SMTP key** (a different key from the API key). Use your confirmed sender address as the **Sender email**.
 
-### 5. Email reminders and "Can't make it" alerts
+### 5. Email reminders, "Can't make it" alerts and invitations
 The site itself can't send email (GitHub Pages only shows web pages), so the database does it: every morning it writes the reminders, and every minute it hands whatever is waiting to **Brevo**, a free email-sending service. You only set this up once, and you don't need a church web domain.
 
 1. **Run the newest `schema.sql`** again (SQL Editor, as in step 1). It adds the email tables.
@@ -97,8 +97,9 @@ The site itself can't send email (GitHub Pages only shows web pages), so the dat
 6. **Check it works**: under **Manage → Emails** you can see each email and whether it was sent. To try it right away, have a volunteer press **Can't make it** (the coordinator's email goes out within a minute), or run `select public.queue_reminders();` in the SQL Editor to send today's reminders now.
 
 Good to know:
-- Reminders go out once a day at **9 am Eastern** in winter and 10 am in summer, while daylight saving time is on (an hour earlier in Central time). "Can't make it" and waitlist emails go out within a minute. To change the time, edit the `cron.schedule('volunteer-reminders', ...)` line at the bottom of `email-setup.sql` and run it again (times there are in UTC).
+- Reminders go out once a day at **9 am Eastern** in winter and 10 am in summer, while daylight saving time is on (an hour earlier in Central time). "Can't make it", waitlist and invitation emails go out within a minute. To change the time, edit the `cron.schedule('volunteer-reminders', ...)` line at the bottom of `email-setup.sql` and run it again (times there are in UTC).
 - Volunteers whose card has no email address don't get reminders.
+- **Invitations**: when an admin clicks **Send invite** under **Manage → People & roles** (or the platform owner adds a church's admin), the person gets an email with the church's link and how to sign in. Replies go to whoever invited them. Someone who already has an account gets their new role right away and an email saying so.
 - Replies to a reminder go to the coordinator who created the event. Replies to a "Can't make it" email go to the volunteer.
 - Brevo's free plan sends up to **300 emails a day**. Anything over the daily limit waits and goes out the next day.
 - A free address made just for the app (St. Peter's uses an Outlook.com address) works fine. Because Outlook.com, Gmail, Yahoo and AOL are strict about other services sending in their name, Brevo sends from a Brevo-owned address on their behalf (something like `...@t-sender-sib.com`) while showing the sender name, so some emails may land in spam at first. An address at the church's own domain is best (see below).

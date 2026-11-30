@@ -148,7 +148,7 @@ export interface MyAssignment {
 /** An email the app sent or is about to send (Manage → Emails). */
 export interface SentEmail {
   id: string;
-  kind: "reminder" | "cant_make_it" | "waitlist";
+  kind: "reminder" | "cant_make_it" | "waitlist" | "invite";
   to_email: string;
   subject: string;
   /** waiting and sending: not out yet. failed: gave up after several tries (see error). cancelled: no longer needed. */

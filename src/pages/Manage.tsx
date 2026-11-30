@@ -267,7 +267,7 @@ function People({ canEdit }: { canEdit: boolean }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { toast("Enter a full email address."); return; }
     try {
       const r = await api.invite(em, role);
-      toast(r === "added" ? `${em} is now a ${ROLES.find((x) => x.id === role)!.label.toLowerCase()}` : `Invited ${em}. Their role starts when they first sign in.`);
+      toast(r === "added" ? `${em} is now a ${ROLES.find((x) => x.id === role)!.label.toLowerCase()}. We're emailing to let them know.` : `Invited ${em}. We're emailing them your church's link.`);
       setEmail("");
     } catch (err) { toast(errText(err)); }
     await people.reload();
@@ -321,7 +321,7 @@ function People({ canEdit }: { canEdit: boolean }) {
         {canEdit && (
           <form className="panel" onSubmit={invite} noValidate>
             <div className="panelhead"><h2>Invite someone</h2></div>
-            <p className="muted small">Give a coordinator or another admin their role ahead of time. It applies the first time they sign in with this email.</p>
+            <p className="muted small">We email them your church's link and how to sign in, so you don't have to. Their role starts the first time they sign in with this email. Check <b>Manage → Emails</b> to see that it went out.</p>
             <div className="field"><label htmlFor="inv-email">Email</label><input id="inv-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.org" /></div>
             <div className="field"><label htmlFor="inv-role">Role</label>
               <select id="inv-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></div>

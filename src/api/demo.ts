@@ -17,6 +17,7 @@ import { eventTitle } from "../lib/shifts";
  * anyone else is a volunteer at whichever church link they came from.
  */
 type Row<T> = T & { church_id: string };
+const ROLE_NAME: Record<Role, string> = { volunteer: "a volunteer", coordinator: "a volunteer coordinator", admin: "a church admin" };
 interface Account { id: string; email: string; isPlatformAdmin: boolean; /** Salted SHA-256 of the demo password, never the password itself. */ pwHash?: string; pwSalt?: string }
 interface Store {
   accounts: Account[];
@@ -32,6 +33,8 @@ interface Store {
   waitlist?: Row<WaitlistEntry>[];
   /** Days before an event that reminders go out, by church (missing = 2). */
   reminderDays?: Record<string, number>;
+  /** Invitation emails the real site would send (missing in demo data saved before invitation emails). */
+  inviteEmails?: { id: string; church_id: string; email: string; role: Role; added: boolean; created_at: string }[];
   sessionUserId: string | null;
 }
 
@@ -131,6 +134,13 @@ export function createDemoApi(): Api {
   let resetting = false;
   const listeners = new Set<() => void>();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* demo only */ } };
+  /** Same as queue_invite_email(): a new email unless one for this person is still waiting to go out. */
+  const noteInviteEmail = (church_id: string, email: string, role: Role, added: boolean) => {
+    const list = (s.inviteEmails ??= []);
+    const waiting = list.find((i) => i.church_id === church_id && i.email === email);
+    if (waiting) Object.assign(waiting, { role, added });
+    else list.push({ id: uid(), church_id, email, role, added, created_at: new Date().toISOString() });
+  };
   const out = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), 50));
   const strip = <T extends { church_id: string }>(r: T) => { const { church_id: _c, ...rest } = r; void _c; return rest; };
   const me = () => s.accounts.find((a) => a.id === s.sessionUserId) ?? null;
@@ -565,12 +575,12 @@ export function createDemoApi(): Api {
       if (acct) {
         const m = s.memberships.find((x) => x.church_id === churchId && x.user_id === acct.id);
         if (m) m.role = role; else s.memberships.push({ church_id: cid(), user_id: acct.id, role });
-        save(); return "added";
+        noteInviteEmail(cid(), e, role, true); save(); return "added";
       }
       const inv = mine(s.invites).find((i) => i.email === e);
       keepsAnAdmin(inv, role);
       if (inv) inv.role = role; else s.invites.push({ id: uid(), church_id: cid(), email: e, role, created_at: new Date().toISOString() });
-      save(); return "invited";
+      noteInviteEmail(cid(), e, role, false); save(); return "invited";
     },
     async cancelInvite(id) { requireAdmin(); keepsAnAdmin(mine(s.invites).find((i) => i.id === id)); s.invites = s.invites.filter((i) => !(i.id === id && i.church_id === churchId)); save(); },
     async setRole(userId, role) {
@@ -612,6 +622,16 @@ export function createDemoApi(): Api {
         if (a.status === "cant_make_it")
           list.push({ id: `c-${a.id}`, kind: "cant_make_it", to_email: "the event's coordinator", subject: `${v.name} can't make it to ${titleOf(ev)}`, status: "waiting", error: "", created_at: a.cant_at ?? new Date().toISOString(), sent_at: null });
       }
+      const org = s.churches.find((c) => c.id === cid())?.org_name ?? "your church";
+      for (const i of s.inviteEmails ?? []) {
+        if (i.church_id !== cid()) continue;
+        // like the real site: an invitation cancelled before it went out isn't sent
+        const cancelled = !i.added && !mine(s.invites).some((x) => x.email === i.email)
+          && !s.memberships.some((m) => m.church_id === cid() && s.accounts.find((a) => a.id === m.user_id)?.email === i.email);
+        list.push({ id: `i-${i.id}`, kind: "invite", to_email: i.email,
+          subject: i.added ? `You're now ${ROLE_NAME[i.role]} in ${org}'s volunteer app` : `You're invited to ${org}'s volunteer app`,
+          status: cancelled ? "cancelled" : "waiting", error: "", created_at: i.created_at, sent_at: null });
+      }
       return out(list.sort((x, y) => y.created_at.localeCompare(x.created_at)));
     },
 
@@ -629,6 +649,7 @@ export function createDemoApi(): Api {
         const acct = s.accounts.find((a) => a.email === e);
         if (acct) s.memberships.push({ church_id: c.id, user_id: acct.id, role: "admin" });
         else s.invites.push({ id: uid(), church_id: c.id, email: e, role: "admin", created_at: new Date().toISOString() });
+        noteInviteEmail(c.id, e, "admin", !!acct);
       }
       save(); return c.id;
     },
@@ -664,11 +685,11 @@ export function createDemoApi(): Api {
       if (acct) {
         const m = s.memberships.find((x) => x.church_id === id && x.user_id === acct.id);
         if (m) m.role = "admin"; else s.memberships.push({ church_id: id, user_id: acct.id, role: "admin" });
-        save(); return "added";
+        noteInviteEmail(id, e, "admin", true); save(); return "added";
       }
       const inv = s.invites.find((i) => i.church_id === id && i.email === e);
       if (inv) inv.role = "admin"; else s.invites.push({ id: uid(), church_id: id, email: e, role: "admin", created_at: new Date().toISOString() });
-      save(); return "invited";
+      noteInviteEmail(id, e, "admin", false); save(); return "invited";
     },
     async removeChurchAdmin(id, userId) {
       requireOwner(id);

@@ -612,6 +612,9 @@ export function createDemoApi(): Api {
         if (a.status === "cant_make_it")
           list.push({ id: `c-${a.id}`, kind: "cant_make_it", to_email: "the event's coordinator", subject: `${v.name} can't make it to ${titleOf(ev)}`, status: "waiting", error: "", created_at: a.cant_at ?? new Date().toISOString(), sent_at: null });
       }
+      const org = s.churches.find((c) => c.id === cid())?.org_name ?? "your church";
+      for (const i of mine(s.invites))
+        list.push({ id: `i-${i.id}`, kind: "invite", to_email: i.email, subject: `You're invited to ${org}'s volunteer app`, status: "waiting", error: "", created_at: i.created_at, sent_at: null });
       return out(list.sort((x, y) => y.created_at.localeCompare(x.created_at)));
     },
 

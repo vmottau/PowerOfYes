@@ -556,6 +556,7 @@ begin
     on conflict (church_id, user_id) do update set role = 'admin';
     delete from public.invites where church_id = c and email = e
       and exists (select 1 from auth.users u where lower(u.email) = e);
+    perform public.queue_invite_email(c, e, 'admin', exists (select 1 from auth.users u where lower(u.email) = e));
   end if;
   return c;
 end;
@@ -572,10 +573,13 @@ begin
   if uid is not null then
     insert into public.memberships (church_id, user_id, role) values (c, uid, invite_role)
     on conflict (church_id, user_id) do update set role = excluded.role;
+    perform public.queue_invite_email(c, e, invite_role, true);
     return 'added';
   end if;
   insert into public.invites (church_id, email, role) values (c, e, invite_role)
   on conflict (church_id, email) do update set role = excluded.role;
+  -- email them the church's link, so nobody has to send it by hand
+  perform public.queue_invite_email(c, e, invite_role, false);
   return 'invited';
 end;
 $$;
@@ -1146,8 +1150,8 @@ grant select, insert, update, delete on all tables in schema public to authentic
 revoke select on public.churches from anon;
 
 -- ---------------------------------------------------------------------------
--- Emails: reminders before events, an alert when someone can't make it, and a note to someone
--- moved up from a waitlist
+-- Emails: reminders before events, an alert when someone can't make it, a note to someone
+-- moved up from a waitlist, and an invitation with the church's link when someone is invited
 -- ---------------------------------------------------------------------------
 -- The database writes each email into email_outbox. Nothing is actually sent until
 -- supabase/email-setup.sql has been run once with an email service key (see the README).
@@ -1190,7 +1194,8 @@ create table if not exists public.email_outbox (
 alter table public.email_outbox add column if not exists cant_at timestamptz;
 -- Added for the waitlist: "a spot opened up for you" emails.
 alter table public.email_outbox drop constraint if exists email_outbox_kind_check;
-alter table public.email_outbox add constraint email_outbox_kind_check check (kind in ('reminder', 'cant_make_it', 'waitlist'));
+-- Added for invitations: "you've been invited" emails with the church's link.
+alter table public.email_outbox add constraint email_outbox_kind_check check (kind in ('reminder', 'cant_make_it', 'waitlist', 'invite'));
 create index if not exists email_outbox_status_idx on public.email_outbox (status, created_at);
 create index if not exists email_outbox_church_idx on public.email_outbox (church_id, created_at desc);
 
@@ -1352,10 +1357,63 @@ drop trigger if exists assignments_moved_up_email on public.assignments;
 create trigger assignments_moved_up_email after insert or update of from_waitlist_at on public.assignments
   for each row execute function public.queue_moved_up_email();
 
+-- When an admin invites someone (Manage -> People & roles), or the platform owner adds a church's admin,
+-- email them the church's link and how to sign in. already_member: they have an account and the role
+-- applies right away. Pressing Send invite again sends a fresh email, unless one is still waiting to go out,
+-- which is just updated (so a double click doesn't send two).
+create or replace function public.queue_invite_email(c uuid, invite_email text, invite_role text, already_member boolean)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  ch public.churches; e text := lower(trim(invite_email));
+  inviter text; reply text; role_name text; role_what text; subj text; msg text;
+begin
+  select * into ch from public.churches where id = c;
+  if ch.id is null or not ch.active or not public.email_ok(e) then return; end if;
+  -- who's inviting: their name on their volunteer card here, if they have one
+  select nullif(trim(v.name), '') into inviter from public.volunteers v
+   where v.church_id = c and v.user_id = auth.uid() order by v.created_at limit 1;
+  select case when public.email_ok(p.email) then lower(trim(p.email)) else '' end into reply
+    from public.profiles p where p.id = auth.uid();
+  role_name := case invite_role when 'admin' then 'a church admin' when 'coordinator' then 'a volunteer coordinator' else 'a volunteer' end;
+  role_what := case invite_role
+    when 'admin' then E'As a church admin you can do everything a coordinator does, plus invite people and set up the app for ' || ch.org_name || '.'
+    when 'coordinator' then E'As a coordinator you can find volunteers by ministry, set up events, assign people and keep track of who served.'
+    else E'You can fill in your volunteer card, see where you''re scheduled and sign up for events.' end;
+  if already_member then
+    subj := 'You''re now ' || role_name || ' in ' || ch.org_name || '''s volunteer app';
+    msg := E'Hi,\n\n'
+      || coalesce(inviter || ' made you ', 'You''re now ') || role_name || ' in ' || ch.org_name || E'''s volunteer app.\n\n'
+      || role_what || E'\n\n'
+      || E'Open the app and sign in with this email address (' || e || E') as usual. If it''s already open, reload the page to see your new menu:\n'
+      || public.email_church_link(ch) || E'\n\n';
+  else
+    subj := 'You''re invited to ' || ch.org_name || '''s volunteer app';
+    msg := E'Hi,\n\n'
+      || coalesce(inviter || ' invited you', 'You''re invited') || ' to join ' || ch.org_name || E'''s volunteer app as ' || role_name || E'.\n\n'
+      || role_what || E'\n\n'
+      || E'To get started:\n'
+      || E'1. Open this link: ' || public.email_church_link(ch) || E'\n'
+      || E'2. Type this email address: ' || e || E'\n'
+      || E'3. Click "Email me a sign-in link", then open that email and click the link in it.\n\n'
+      || E'Please use this same email address, so the app knows it''s you. After that you can set a password if you''d rather not use email links.\n\n';
+  end if;
+  msg := msg || case when reply <> '' then E'Questions? Just reply to this email.\n\n' else '' end
+             || 'Thank you,' || E'\n' || ch.org_name;
+  update public.email_outbox set reply_to = coalesce(reply, ''), subject = subj, body = msg
+   where church_id = c and kind = 'invite' and to_email = e and status = 'waiting';
+  if found then return; end if;
+  insert into public.email_outbox (church_id, kind, dedupe_key, to_email, reply_to, subject, body)
+  values (c, 'invite', 'invite:' || c || ':' || e || ':' || clock_timestamp(), e, coalesce(reply, ''), subj, msg)
+  on conflict (dedupe_key) do nothing;
+end;
+$$;
+revoke execute on function public.queue_invite_email(uuid, text, text, boolean) from public, anon, authenticated;
+
 -- Run just before sending. Unsent reminders get the event's current details, and anything that
 -- no longer applies is not sent: a reminder for someone taken off the event, an event that moved or is
 -- over, or a church that turned reminders off; an alert for someone who said they can make it after all;
--- a "spot opened up" note for someone no longer on the event.
+-- a "spot opened up" note for someone no longer on the event; an invitation that was cancelled.
 create or replace function public.refresh_queued_emails() returns int
 language plpgsql security definer set search_path = public as $$
 declare n int; m int;
@@ -1379,6 +1437,14 @@ begin
    where o.kind = 'waitlist' and o.status = 'waiting'
      and not exists (select 1 from public.assignments a join public.events ev on ev.id = a.event_id
                       where a.id = o.assignment_id and a.status = 'assigned' and not public.event_is_over(ev.date));
+  get diagnostics m = row_count;
+  n := n + m;
+  -- an invitation that was cancelled (and they never joined) before it went out
+  update public.email_outbox o set status = 'cancelled', error = 'The invitation was cancelled'
+   where o.kind = 'invite' and o.status = 'waiting'
+     and not exists (select 1 from public.invites i where i.church_id = o.church_id and i.email = o.to_email)
+     and not exists (select 1 from public.memberships m join auth.users u on u.id = m.user_id
+                      where m.church_id = o.church_id and lower(u.email) = o.to_email);
   get diagnostics m = row_count;
   return n + m;
 end;

@@ -76,7 +76,7 @@ export function Churches() {
             <span className="muted small">Their sign-up link: {churchLink((slugTouched ? slug : autoSlug(name)) || "…")}</span></div>
           <div className="field"><label htmlFor="ch-admin">Their admin's email</label>
             <input id="ch-admin" type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="office@stmarys.org" />
-            <span className="muted small">They become this church's admin the first time they sign in with this email.</span></div>
+            <span className="muted small">We email them the church's link. They become its admin the first time they sign in with this email.</span></div>
           {warn && <p className="warn">{warn}</p>}
           <div><button className="btn primary" type="submit" disabled={busy}>Add church</button></div>
         </form>
@@ -140,7 +140,7 @@ function ChurchSettingsForm({ church, onClose, onSaved }: { church: Church; onCl
     await adminAction(async () => {
       const r = await api.addChurchAdmin(church.id, e);
       setNewAdmin("");
-      return r === "added" ? `${e} is now an admin` : `${e} becomes an admin when they first sign in`;
+      return r === "added" ? `${e} is now an admin` : `${e} becomes an admin when they first sign in. We're emailing them the link.`;
     });
   }
 

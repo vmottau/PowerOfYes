@@ -317,6 +317,8 @@ ok(true, "admin can invite by email and change roles");
 await shot("4a-people");
 await p.click("button[role=tab]:has-text('Emails')");
 await p.waitForSelector("text=Demo mode doesn't send any email");
+await p.waitForSelector("#email-log tr:has-text('helper@example.org'):has-text(\"You're invited to\")");
+ok(true, "the invited person gets an email with the church's link");
 await p.selectOption("#em-days", "7");
 await p.waitForSelector("text=Reminders go out 1 week before");
 await p.click("button[role=tab]:has-text('People')"); await p.click("button[role=tab]:has-text('Emails')");

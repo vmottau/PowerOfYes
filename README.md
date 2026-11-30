@@ -8,9 +8,13 @@ A web app for the parish volunteer program. It replaces the paper "Power of Yes"
 - **Open sign-up:** a coordinator can tick **Open for sign-up** on an event. Volunteers who checked that event's area (or everyone, for a general event) then see it on *My card* and can press **Sign me up** until the "Volunteers needed" number is reached. A spot freed by **Can't make it** opens up again. On the roster, people who signed themselves up are marked "Signed up online".
 - **Waitlist:** when an open event is full, volunteers can press **Join the waitlist**. If a spot opens (someone presses **Can't make it**, a coordinator takes someone off the roster, or raises "Volunteers needed"), the first person in line is put on the roster automatically and emailed. Coordinators see the waitlist, in order, on the event's roster page.
 - **Big events with jobs and shifts:** an event like the church picnic can hold jobs (raffle tickets, BBQ booth, cleanup), each with its own time shifts (12–3, 3–6, 6–9). Every shift has its own number of spots, sign-up, waitlist and roster, and volunteers can take more than one. Simple events still have one list of volunteers. **Copy to a new date** copies an event, with all its jobs and shifts, for next year.
+- **Weekly events:** tick **Repeats every week** to make an event for every week (Sunday lectors, ushers). Each week has its own roster; **Copy roster from** last week fills a new week in one click, and edits can apply to "this and later weeks".
+- **Service hours:** each event counts hours (its **Service hours** field, or the length of its time). The **Service hours** page totals them for each volunteer for any dates, downloads a spreadsheet, and prints a summary for a coordinator to sign. Students see and print their own hours on their page.
+- **Sign-up QR code:** on **Home** or **Manage → People & roles**, coordinators can print the church's sign-up link as a QR poster, download it for the bulletin or slides, show it full screen, or share it.
 - **Coordinators** can download any filtered volunteer list or event roster as a spreadsheet, print a sign-in sheet for an event or a list for a ministry, and download a full backup under **Manage → Backup**.
 - **Volunteers get a reminder email** a couple of days before each event they're on, and **coordinators get an email** when someone presses **Can't make it**. Admins choose how many days ahead under **Manage → Emails**, where staff can also see every email that went out.
 - **Coordinators** also keep a follow-up to-do list ("Call Ann about the pierogi batch, due Friday") and maintain the list of ministries and events volunteers can pick from.
+- **Getting around:** everyone has a menu, on the left on a computer and behind the button at the top right on a phone. Volunteers' menu has **My volunteer page** and **Help**.
 - **Church admins** do everything coordinators do, invite coordinators by email, and set the church's look.
 - **The platform owner** adds churches to the site and names each church's first admin.
 
@@ -41,6 +45,9 @@ Until Supabase is connected, the site runs in **demo mode**: sample data that st
 | `e2e/import-flow.mjs` | Automated check of the spreadsheet import in demo mode |
 | `e2e/qr-flow.mjs` | Automated check of the sign-up QR code in demo mode (it scans to the church link) |
 | `e2e/shifts-flow.mjs` | Automated check of big events with jobs and shifts in demo mode |
+| `e2e/hours-flow.mjs` | Automated check of service hours in demo mode |
+| `e2e/password-flow.mjs` | Automated check of password sign-in and Forgot password in demo mode |
+| `e2e/signin-look-flow.mjs` | Automated check that the sign-in page keeps the church's look |
 | `.github/workflows/` | Publishes the site to GitHub Pages and runs the checks on every change |
 
 Supabase (free plan) handles sign-in and the database. GitHub Pages (free) hosts the site.
@@ -90,11 +97,11 @@ The site itself can't send email (GitHub Pages only shows web pages), so the dat
 6. **Check it works**: under **Manage → Emails** you can see each email and whether it was sent. To try it right away, have a volunteer press **Can't make it** (the coordinator's email goes out within a minute), or run `select public.queue_reminders();` in the SQL Editor to send today's reminders now.
 
 Good to know:
-- Reminders go out at **9 am Eastern** in winter and 10 am in summer (an hour earlier in Central time). To change the time, edit the `cron.schedule('volunteer-reminders', ...)` line at the bottom of `email-setup.sql` and run it again (times there are in UTC).
+- Reminders go out once a day at **9 am Eastern** in winter and 10 am in summer, while daylight saving time is on (an hour earlier in Central time). "Can't make it" and waitlist emails go out within a minute. To change the time, edit the `cron.schedule('volunteer-reminders', ...)` line at the bottom of `email-setup.sql` and run it again (times there are in UTC).
 - Volunteers whose card has no email address don't get reminders.
 - Replies to a reminder go to the coordinator who created the event. Replies to a "Can't make it" email go to the volunteer.
 - Brevo's free plan sends up to **300 emails a day**. Anything over the daily limit waits and goes out the next day.
-- A parish office address delivers best. A personal Gmail, Yahoo or AOL address works, but some emails may land in spam folders, because those providers are strict about other services sending in their name. An address at the church's own domain is best of all (see below).
+- A free address made just for the app (St. Peter's uses an Outlook.com address) works fine. Because Outlook.com, Gmail, Yahoo and AOL are strict about other services sending in their name, Brevo sends from a Brevo-owned address on their behalf (something like `...@t-sender-sib.com`) while showing the sender name, so some emails may land in spam at first. An address at the church's own domain is best (see below).
 - To stop reminders for a church, set them to **Off** under **Manage → Emails**. To stop every email from the site, run `select cron.unschedule('volunteer-emails-send');` in the SQL Editor (running `email-setup.sql` again turns it back on).
 
 ### If the church has its own web domain
@@ -158,4 +165,4 @@ node e2e/password-flow.mjs
 See [docs/ENHANCEMENTS.md](docs/ENHANCEMENTS.md) for the full prioritized list. Top picks:
 - Text-message reminders before an event
 - Attendance reports by ministry and season
-- Hours served, for youth service requirements
+- An "Add to calendar" button on each scheduled event
